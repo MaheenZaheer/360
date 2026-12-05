@@ -6,7 +6,7 @@ import type { Review } from '@/lib/types';
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { business_id, customer_name, rating, comment } = body;
+    const { business_id, customer_name, rating, comment, category_ratings, would_recommend } = body;
 
     // 1. Validation
     if (!business_id || typeof business_id !== 'string') {
@@ -30,6 +30,18 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    // Sanitize optional category ratings and recommend flag
+    const cleanCategories: Record<string, number> = {};
+    if (category_ratings && typeof category_ratings === 'object') {
+      for (const [key, val] of Object.entries(category_ratings)) {
+        const n = Number(val);
+        if (key.length <= 40 && Number.isInteger(n) && n >= 1 && n <= 5) {
+          cleanCategories[key] = n;
+        }
+      }
+    }
+    const cleanRecommend = typeof would_recommend === 'boolean' ? would_recommend : null;
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -87,6 +99,8 @@ export async function POST(request: NextRequest) {
         comment: comment.trim(),
         sentiment: computedSentiment,
         source: 'link',
+        category_ratings: Object.keys(cleanCategories).length ? cleanCategories : null,
+        would_recommend: cleanRecommend,
       });
 
     if (insertError) {

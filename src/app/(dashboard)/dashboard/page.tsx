@@ -105,6 +105,11 @@ export default function DashboardPage() {
   const neutralPercent = totalReviews > 0 ? Math.round((neutralCount / totalReviews) * 100) : 0;
   const negativePercent = totalReviews > 0 ? Math.round((negativeCount / totalReviews) * 100) : 0;
 
+  // Low-rated reviews (1-2 stars) that the owner has not resolved yet
+  const needsAttentionCount = reviews.filter(
+    (r) => r.rating <= 2 && (r.status ?? 'new') !== 'resolved'
+  ).length;
+
   // Sentiment chart data
   const sentimentDistribution = [
     { name: 'Positive', value: positiveCount, color: '#10b981' },
@@ -218,6 +223,25 @@ export default function DashboardPage() {
         </Card>
       ) : (
         <>
+          {/* Needs attention alert */}
+          {needsAttentionCount > 0 && (
+            <Link href="/reviews">
+              <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 hover:bg-red-100/60 transition-colors">
+                <AlertCircle className="h-5 w-5 text-red-600 shrink-0" />
+                <div className="flex-1">
+                  <p className="text-sm font-semibold text-red-800">
+                    {needsAttentionCount} low-rated review{needsAttentionCount > 1 ? 's' : ''} need
+                    {needsAttentionCount > 1 ? '' : 's'} your attention
+                  </p>
+                  <p className="text-xs text-red-700/80">
+                    1 and 2 star reviews that are not resolved yet. Open Reviews to reply.
+                  </p>
+                </div>
+                <ArrowRight className="h-4 w-4 text-red-600" />
+              </div>
+            </Link>
+          )}
+
           {/* KPI Cards Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <KPICard

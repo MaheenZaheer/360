@@ -112,7 +112,7 @@ async function callGoogle(prompt: string, config: AIProviderConfig): Promise<str
         contents: [
           { parts: [{ text: `You are a customer review analyst. Always respond with valid JSON only, no markdown formatting.\n\n${prompt}` }] },
         ],
-        generationConfig: { temperature: 0.3 },
+        generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
       }),
     }
   );
@@ -123,7 +123,9 @@ async function callGoogle(prompt: string, config: AIProviderConfig): Promise<str
   }
 
   const data = await response.json();
-  return data.candidates[0].content.parts[0].text;
+  return data.candidates[0].content.parts
+    .map((p: { text?: string }) => p.text || '')
+    .join('');
 }
 
 function buildAnalysisPrompt(reviews: Review[]): string {
@@ -192,8 +194,10 @@ export async function analyzeReviews(reviews: Review[]): Promise<{
 
     // Parse the JSON response, handling potential markdown code block wrapping
     let jsonString = rawResponse.trim();
-    if (jsonString.startsWith('```')) {
-      jsonString = jsonString.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '');
+    const start = jsonString.indexOf('{');
+    const end = jsonString.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      jsonString = jsonString.slice(start, end + 1);
     }
 
     const data: AnalysisData = JSON.parse(jsonString);
@@ -244,4 +248,77 @@ function ruleBasedSentiment(review: Review): 'positive' | 'neutral' | 'negative'
 
 export function isAIConfigured(): boolean {
   return getConfig() !== null;
+}
+
+
+// ================================================
+// Owner reply suggestions
+// The AI first lists the specific points of the review, then writes a
+// reply that must address each point. This keeps replies specific.
+// ================================================
+
+export async function suggestReply(
+  review: Review,
+  businessName: string
+): Promise<{ success: boolean; reply?: string; error?: string; configured: boolean }> {
+  const config = getConfig();
+  if (!config) {
+    return { success: false, configured: false, error: 'AI is not configured.' };
+  }
+
+  const categories = review.category_ratings
+    ? Object.entries(review.category_ratings)
+        .map(([name, value]) => `${name}: ${value}/5`)
+        .join(', ')
+    : 'not provided';
+
+  const prompt = `You are the owner of "${businessName}". A customer left the review below. Write a reply to them.
+
+Step 1: List every specific problem or compliment the customer mentioned, using concrete words from the review (for example "waited 45 minutes", "table was dirty", "waiter was rude").
+Step 2: Write the reply. The reply MUST refer to EACH point from Step 1 by name.
+
+Rules for the reply:
+- 3 to 4 sentences, polite, warm and professional, in the first person ("I" or "we").
+- If the rating is 3 or lower: apologise for the specific problems, then say one concrete thing you will do (for example, speak with the team about it today).
+- If the rating is 4 or 5: thank them for the specific things they liked and invite them back.
+- Never write generic lines such as "thank you for your feedback", "we apologise for any inconvenience" or "we will take your comments into consideration" without naming the actual problem.
+- Do not promise refunds, discounts or compensation. Do not invent facts.
+- Write the reply in the same language as the review.
+
+Customer name: ${review.customer_name || 'not given'}
+Rating: ${review.rating}/5
+Category ratings: ${categories}
+Review: "${review.comment}"
+
+Respond with JSON only, in exactly this format:
+{
+  "specific_points": ["<point 1>", "<point 2>"],
+  "reply": "<the reply text>"
+}`;
+
+  try {
+    const raw = await callAI(prompt, config);
+
+    let jsonString = raw.trim();
+    const start = jsonString.indexOf('{');
+    const end = jsonString.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      jsonString = jsonString.slice(start, end + 1);
+    }
+
+    const parsed = JSON.parse(jsonString);
+    const reply = typeof parsed.reply === 'string' ? parsed.reply.trim() : '';
+
+    if (!reply) {
+      return { success: false, configured: true, error: 'The AI returned an empty reply.' };
+    }
+    return { success: true, reply, configured: true };
+  } catch (error) {
+    console.error('AI reply error:', error);
+    return {
+      success: false,
+      configured: true,
+      error: error instanceof Error ? error.message : 'Unknown AI error',
+    };
+  }
 }
