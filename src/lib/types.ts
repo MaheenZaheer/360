@@ -32,6 +32,11 @@ export interface Review {
   comment: string;
   sentiment: 'positive' | 'neutral' | 'negative' | null;
   source: string;
+  category_ratings?: Record<string, number> | null;
+  would_recommend?: boolean | null;
+  status?: 'new' | 'replied' | 'resolved';
+  owner_reply?: string | null;
+  replied_at?: string | null;
   created_at: string;
 }
 

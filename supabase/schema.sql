@@ -103,6 +103,11 @@ CREATE TABLE public.reviews (
   comment TEXT NOT NULL,
   sentiment TEXT CHECK (sentiment IN ('positive', 'neutral', 'negative')),
   source TEXT DEFAULT 'link',
+  category_ratings JSONB,
+  would_recommend BOOLEAN,
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'replied', 'resolved')),
+  owner_reply TEXT,
+  replied_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

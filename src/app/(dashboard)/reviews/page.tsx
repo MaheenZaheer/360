@@ -19,7 +19,12 @@ import {
   ChevronDown,
   ChevronUp,
   RefreshCw,
+  Sparkles,
+  CheckCircle2,
 } from 'lucide-react';
+
+// A review needs attention when it is 1-2 stars and not yet resolved
+const needsAttention = (r: Review) => r.rating <= 2 && (r.status ?? 'new') !== 'resolved';
 
 export default function ReviewsPage() {
   const { business } = useBusiness();
@@ -36,6 +41,14 @@ export default function ReviewsPage() {
   // Pagination / Load more
   const [displayCount, setDisplayCount] = useState(15);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  // Owner actions (reply / resolve)
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [replyOpenId, setReplyOpenId] = useState<string | null>(null);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [aiBusyId, setAiBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const fetchReviews = useCallback(async () => {
     if (!business?.id) return;
@@ -86,6 +99,14 @@ export default function ReviewsPage() {
           if (review.rating !== Number(ratingFilter)) return false;
         }
 
+        // Status filter
+        const reviewStatus = review.status ?? 'new';
+        if (statusFilter === 'attention') {
+          if (!needsAttention(review)) return false;
+        } else if (statusFilter !== 'all' && reviewStatus !== statusFilter) {
+          return false;
+        }
+
         // Search term
         if (searchTerm.trim()) {
           const term = searchTerm.toLowerCase();
@@ -111,7 +132,7 @@ export default function ReviewsPage() {
         }
         return 0;
       });
-  }, [reviews, sentimentFilter, ratingFilter, searchTerm, sortBy]);
+  }, [reviews, sentimentFilter, ratingFilter, statusFilter, searchTerm, sortBy]);
 
   const displayedReviews = filteredReviews.slice(0, displayCount);
 
@@ -125,6 +146,8 @@ export default function ReviewsPage() {
       Rating: r.rating,
       Sentiment: r.sentiment || (r.rating >= 4 ? 'positive' : r.rating === 3 ? 'neutral' : 'negative'),
       Comment: r.comment,
+      Status: r.status || 'new',
+      Reply: r.owner_reply || '',
     }));
 
     exportToCSV(dataToExport, `${business.slug || 'business'}-reviews-${new Date().toISOString().slice(0, 10)}`);
@@ -135,6 +158,81 @@ export default function ReviewsPage() {
     if (s === 'positive') return 'success';
     if (s === 'negative') return 'danger';
     return 'warning';
+  };
+
+  // ---------- Owner actions ----------
+  type ReviewPatch = Partial<Pick<Review, 'status' | 'owner_reply' | 'replied_at'>>;
+
+  const saveToDb = async (review: Review, patch: ReviewPatch): Promise<boolean> => {
+    setBusyId(review.id);
+    setActionError(null);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from('reviews')
+        .update(patch)
+        .eq('id', review.id)
+        .select('id');
+
+      if (error) throw new Error(error.message);
+      if (!data || data.length === 0) {
+        throw new Error('The change was not saved. Check that the new columns exist in Supabase.');
+      }
+      setReviews((prev) => prev.map((r) => (r.id === review.id ? { ...r, ...patch } : r)));
+      return true;
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not save changes.');
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openReply = (review: Review) => {
+    setActionError(null);
+    setReplyDrafts((prev) => ({ ...prev, [review.id]: review.owner_reply || '' }));
+    setReplyOpenId(review.id);
+  };
+
+  const handleSaveReply = async (review: Review, resolve: boolean) => {
+    const text = (replyDrafts[review.id] || '').trim();
+    if (text.length < 3) {
+      setActionError('Write a reply (at least 3 characters) before saving.');
+      return;
+    }
+    const current = review.status ?? 'new';
+    const status = resolve || current === 'resolved' ? 'resolved' : 'replied';
+    const ok = await saveToDb(review, {
+      owner_reply: text,
+      status,
+      replied_at: new Date().toISOString(),
+    });
+    if (ok) setReplyOpenId(null);
+  };
+
+  const handleSetStatus = async (review: Review, status: 'new' | 'replied' | 'resolved') => {
+    await saveToDb(review, { status });
+  };
+
+  const handleSuggestReply = async (review: Review) => {
+    setAiBusyId(review.id);
+    setActionError(null);
+    try {
+      const res = await fetch('/api/reply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ review_id: review.id }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.reply) {
+        throw new Error(json.error || 'Could not generate a reply.');
+      }
+      setReplyDrafts((prev) => ({ ...prev, [review.id]: json.reply }));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not generate a reply.');
+    } finally {
+      setAiBusyId(null);
+    }
   };
 
   if (loading) {
@@ -183,9 +281,15 @@ export default function ReviewsPage() {
         </div>
       </div>
 
+      {actionError && (
+        <div className="p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl">
+          {actionError}
+        </div>
+      )}
+
       {/* Filter and Search Controls Card */}
       <Card className="p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {/* Search Box */}
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -228,6 +332,21 @@ export default function ReviewsPage() {
             </select>
           </div>
 
+          {/* Status Filter */}
+          <div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white"
+            >
+              <option value="all">All Statuses</option>
+              <option value="attention">Needs Attention</option>
+              <option value="new">New</option>
+              <option value="replied">Replied</option>
+              <option value="resolved">Resolved</option>
+            </select>
+          </div>
+
           {/* Sort By */}
           <div>
             <select
@@ -250,12 +369,13 @@ export default function ReviewsPage() {
           <CardTitle className="text-base font-semibold">
             Showing {filteredReviews.length} of {reviews.length} Reviews
           </CardTitle>
-          {(searchTerm || sentimentFilter !== 'all' || ratingFilter !== 'all') && (
+          {(searchTerm || sentimentFilter !== 'all' || ratingFilter !== 'all' || statusFilter !== 'all') && (
             <button
               onClick={() => {
                 setSearchTerm('');
                 setSentimentFilter('all');
                 setRatingFilter('all');
+                setStatusFilter('all');
               }}
               className="text-xs text-indigo-600 hover:text-indigo-800 font-medium"
             >
@@ -287,7 +407,9 @@ export default function ReviewsPage() {
                 return (
                   <div
                     key={review.id}
-                    className="p-5 hover:bg-gray-50/60 transition-colors"
+                    className={`p-5 hover:bg-gray-50/60 transition-colors ${
+                      needsAttention(review) ? 'border-l-4 border-red-500 bg-red-50/40' : ''
+                    }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       <div className="flex items-start gap-3">
@@ -331,6 +453,14 @@ export default function ReviewsPage() {
                         >
                           {effectiveSentiment}
                         </Badge>
+                        {(review.status ?? 'new') !== 'new' && (
+                          <Badge
+                            variant={review.status === 'resolved' ? 'success' : 'default'}
+                            className="capitalize text-xs font-medium"
+                          >
+                            {review.status}
+                          </Badge>
+                        )}
                       </div>
                     </div>
 
@@ -354,6 +484,93 @@ export default function ReviewsPage() {
                             </>
                           )}
                         </button>
+                      )}
+                    </div>
+
+                    {/* Owner action panel */}
+                    <div className="mt-3 pl-0 sm:pl-12 space-y-3">
+                      {review.owner_reply && replyOpenId !== review.id && (
+                        <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-sm text-gray-700">
+                          <p className="text-xs font-semibold text-indigo-700 mb-1">Your reply</p>
+                          <p className="leading-relaxed whitespace-pre-wrap">{review.owner_reply}</p>
+                        </div>
+                      )}
+
+                      {replyOpenId === review.id ? (
+                        <div className="space-y-2">
+                          <textarea
+                            rows={4}
+                            value={replyDrafts[review.id] || ''}
+                            onChange={(e) =>
+                              setReplyDrafts((prev) => ({ ...prev, [review.id]: e.target.value }))
+                            }
+                            placeholder="Write a reply to this customer, or use the AI suggestion..."
+                            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 leading-relaxed"
+                          />
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleSuggestReply(review)}
+                              loading={aiBusyId === review.id}
+                              className="flex items-center gap-1.5"
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                              Suggest reply with AI
+                            </Button>
+                            <Button
+                              size="sm"
+                              onClick={() => handleSaveReply(review, false)}
+                              loading={busyId === review.id}
+                            >
+                              Save reply
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleSaveReply(review, true)}
+                              disabled={busyId === review.id}
+                            >
+                              Save &amp; resolve
+                            </Button>
+                            <button
+                              type="button"
+                              onClick={() => setReplyOpenId(null)}
+                              className="text-xs text-gray-500 hover:text-gray-700 font-medium"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button variant="outline" size="sm" onClick={() => openReply(review)}>
+                            {review.owner_reply ? 'Edit reply' : 'Reply'}
+                          </Button>
+                          {(review.status ?? 'new') !== 'resolved' ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleSetStatus(review, 'resolved')}
+                              loading={busyId === review.id}
+                              className="flex items-center gap-1.5"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Mark resolved
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                handleSetStatus(review, review.owner_reply ? 'replied' : 'new')
+                              }
+                              loading={busyId === review.id}
+                            >
+                              Reopen
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>

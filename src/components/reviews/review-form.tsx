@@ -11,6 +11,16 @@ interface ReviewFormProps {
   templateId?: string | null;
 }
 
+export const REVIEW_CATEGORIES = [
+  'Food Quality',
+  'Ambience',
+  'Staff & Service',
+  'Cleanliness',
+  'Parking',
+  'Value for Money',
+  'Waiting Time',
+];
+
 export function ReviewForm({ businessId, businessName, templateId }: ReviewFormProps) {
   const template = getTemplate(templateId);
   const styles = template.styles;
@@ -19,9 +29,20 @@ export function ReviewForm({ businessId, businessName, templateId }: ReviewFormP
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [customerName, setCustomerName] = useState('');
   const [comment, setComment] = useState('');
+  const [categoryRatings, setCategoryRatings] = useState<Record<string, number>>({});
+  const [wouldRecommend, setWouldRecommend] = useState<boolean | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const toggleCategory = (cat: string, value: number) => {
+    setCategoryRatings((prev) => {
+      const next = { ...prev };
+      if (next[cat] === value) delete next[cat]; // click the same star again to skip
+      else next[cat] = value;
+      return next;
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,6 +69,8 @@ export function ReviewForm({ businessId, businessName, templateId }: ReviewFormP
           customer_name: customerName.trim() || undefined,
           rating,
           comment: comment.trim(),
+          category_ratings: categoryRatings,
+          would_recommend: wouldRecommend,
         }),
       });
 
@@ -133,6 +156,58 @@ export function ReviewForm({ businessId, businessName, templateId }: ReviewFormP
           {rating === 5 && 'Excellent!'}
           {rating === 0 && 'Select a rating from 1 to 5'}
         </p>
+      </div>
+
+      {/* Category ratings (optional) */}
+      <div className="space-y-3">
+        <p className={cn('text-sm font-semibold', styles.ratingLabel)}>
+          Rate specific areas (optional)
+        </p>
+        {REVIEW_CATEGORIES.map((cat) => (
+          <div key={cat} className="flex items-center justify-between gap-3">
+            <span className={cn('text-sm', styles.inputLabel)}>{cat}</span>
+            <div className="flex gap-1">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  type="button"
+                  key={n}
+                  onClick={() => toggleCategory(cat, n)}
+                  aria-label={`${cat}: ${n} star${n > 1 ? 's' : ''}`}
+                  className="p-0.5 cursor-pointer"
+                >
+                  <Star
+                    className={cn(
+                      'h-5 w-5 transition-colors',
+                      (categoryRatings[cat] || 0) >= n ? styles.starActive : styles.starInactive
+                    )}
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Would you recommend */}
+      <div className="flex items-center justify-between gap-3">
+        <span className={cn('text-sm font-medium', styles.inputLabel)}>
+          Would you recommend us?
+        </span>
+        <div className="flex gap-2">
+          {[true, false].map((val) => (
+            <button
+              type="button"
+              key={String(val)}
+              onClick={() => setWouldRecommend(wouldRecommend === val ? null : val)}
+              className={cn(
+                'px-4 py-1.5 text-sm rounded-lg border cursor-pointer',
+                wouldRecommend === val ? styles.buttonClass : styles.inputClass
+              )}
+            >
+              {val ? 'Yes' : 'No'}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Name Input */}
