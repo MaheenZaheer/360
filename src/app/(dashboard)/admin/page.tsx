@@ -68,7 +68,9 @@ export default function AdminPage() {
       const json = await res.json();
       if (json.success) {
         // Map business names to reviews
-        const bizMap = new Map(json.businesses.map((b: Business) => [b.id, b]));
+      const bizMap = new Map<string, Business>(
+         (json.businesses || []).map((b: Business) => [b.id, b])
+      );
         const enrichedReviews = (json.reviews || []).map((r: Review) => {
           const biz = bizMap.get(r.business_id);
           return {

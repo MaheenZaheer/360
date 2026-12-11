@@ -194,21 +194,71 @@ export default function ReviewsPage() {
     setReplyOpenId(review.id);
   };
 
+
   const handleSaveReply = async (review: Review, resolve: boolean) => {
     const text = (replyDrafts[review.id] || '').trim();
-    if (text.length < 3) {
-      setActionError('Write a reply (at least 3 characters) before saving.');
+
+    if (text.length < 3 || text.length > 5000) {
+      setActionError('Reply must contain 3 to 5000 characters.');
       return;
-    }
-    const current = review.status ?? 'new';
-    const status = resolve || current === 'resolved' ? 'resolved' : 'replied';
-    const ok = await saveToDb(review, {
-      owner_reply: text,
-      status,
-      replied_at: new Date().toISOString(),
+      }
+
+    setBusyId(review.id);
+    setActionError(null);
+
+    try {
+    const response = await fetch('/api/reviews/respond', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        review_id: review.id,
+        reply: text,
+        resolve,
+      }),
     });
-    if (ok) setReplyOpenId(null);
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || 'Could not save reply.');
+    }
+
+    const updatedReview = {
+      ...review,
+      owner_reply: text,
+      replied_at: result.repliedAt,
+      status: result.status,
+    };
+
+    setReviews((prev) =>
+      prev.map((r) =>
+        r.id === review.id ? updatedReview : r
+      )
+    );
+
+    setReplyOpenId(null);
+
+    setActionError(null);
+
+    alert(
+      result.emailSent
+        ? 'Reply saved! Customer has received an email notification.'
+        : result.message || 'Reply saved, but email was not sent.'
+    );
+
+  } catch (err) {
+    setActionError(
+      err instanceof Error
+        ? err.message
+        : 'Could not save reply.'
+    );
+  } finally {
+    setBusyId(null);
+  }
   };
+
 
   const handleSetStatus = async (review: Review, status: 'new' | 'replied' | 'resolved') => {
     await saveToDb(review, { status });
