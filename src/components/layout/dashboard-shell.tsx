@@ -16,9 +16,15 @@ interface DashboardShellProps {
 const pageTitles: Record<string, string> = {
   '/dashboard': 'Dashboard',
   '/reviews': 'Reviews',
-  '/collect': 'Collect Feedback',
-  '/analysis': 'Analysis',
+  '/collect': 'Collect & QR',
+  '/templates': 'Review Templates',
+  '/analysis': 'AI Analysis',
   '/reports': 'Reports',
+  '/campaigns': 'Campaigns & Schedules',
+  '/email-settings': 'Email Settings',
+  '/settings': 'Business Settings',
+  '/onboarding': 'Business Setup',
+  '/admin': 'Admin Control Center',
 };
 
 function getPageTitle(pathname: string): string {

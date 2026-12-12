@@ -1,484 +1,511 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import QRCode from 'qrcode';
 import { useBusiness } from '@/lib/hooks/use-business';
 import { createClient } from '@/lib/supabase/client';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
 import { REVIEW_TEMPLATES, type TemplateId } from '@/lib/templates';
+import { getPresetsForNiche, NICHE_LABELS, normalizeNiche } from '@/lib/niche-templates';
+import type { ReviewCollection, ReviewTemplateRecord } from '@/lib/types';
 import {
   Link2,
   Copy,
   Check,
   Download,
   QrCode,
-  Building,
   ExternalLink,
+  Plus,
+  Trash2,
+  LayoutTemplate,
+  Palette,
   Save,
   CheckCircle2,
   AlertCircle,
-  Palette,
-  Sparkles,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export default function CollectPage() {
   const { business } = useBusiness();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
   const [publicUrl, setPublicUrl] = useState<string>('');
 
-  // Extract initial template (from review_template column or description tag)
   const initialTemplate: TemplateId = (() => {
     if (business?.review_template && business.review_template in REVIEW_TEMPLATES) {
       return business.review_template as TemplateId;
     }
-    const match = business?.description?.match(/\[template:([a-z]+)\]/i);
-    if (match && match[1] in REVIEW_TEMPLATES) {
-      return match[1] as TemplateId;
-    }
     return 'default';
   })();
 
-  const initialCleanDesc = (business?.description || '').replace(/\s*\[template:[a-z]+\]/gi, '').trim();
+  const [selectedTheme, setSelectedTheme] = useState<TemplateId>(initialTemplate);
+  const [savingTheme, setSavingTheme] = useState(false);
+  const [themeNotice, setThemeNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Form states
-  const [name, setName] = useState(business?.name || '');
-  const [description, setDescription] = useState(initialCleanDesc);
-  const [website, setWebsite] = useState(business?.website || '');
-  const [industry, setIndustry] = useState(business?.industry || '');
-  const [selectedTemplate, setSelectedTemplate] = useState<TemplateId>(initialTemplate);
+  // Collections & Saved Templates
+  const [collections, setCollections] = useState<ReviewCollection[]>([]);
+  const [savedTemplates, setSavedTemplates] = useState<ReviewTemplateRecord[]>([]);
+  const [newColName, setNewColName] = useState('');
+  const [newColDesc, setNewColDesc] = useState('');
+  const [newColTemplateKey, setNewColTemplateKey] = useState('');
+  const [creatingCol, setCreatingCol] = useState(false);
+  const [colMigrationRequired, setColMigrationRequired] = useState(false);
+  const [colQrMap, setColQrMap] = useState<Record<string, string>>({});
 
-  const [saving, setSaving] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const businessNiche = normalizeNiche(business?.niche || business?.industry);
+  const nichePresets = getPresetsForNiche(businessNiche);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && business?.slug) {
-      const origin = window.location.origin;
-      const url = `${origin}/r/${business.slug}`;
+      const url = `${window.location.origin}/r/${business.slug}`;
       setPublicUrl(url);
-
       QRCode.toDataURL(url, {
         width: 320,
         margin: 2,
-        color: {
-          dark: '#1e1b4b',
-          light: '#ffffff',
-        },
+        color: { dark: '#1e1b4b', light: '#ffffff' },
       })
-        .then((dataUrl) => {
-          setQrCodeDataUrl(dataUrl);
-        })
-        .catch((err) => {
-          console.error('Failed to generate QR code:', err);
-        });
+        .then(setQrCodeDataUrl)
+        .catch(() => undefined);
     }
   }, [business?.slug]);
 
-  const handleCopy = async () => {
-    if (!publicUrl) return;
+  const loadCollectionsAndTemplates = useCallback(async () => {
+    if (!business?.id) return;
     try {
-      await navigator.clipboard.writeText(publicUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Copy failed:', err);
+      const [colRes, tplRes] = await Promise.all([
+        fetch(`/api/collections?business_id=${encodeURIComponent(business.id)}`),
+        fetch(`/api/templates?business_id=${encodeURIComponent(business.id)}`),
+      ]);
+      const colJson = await colRes.json();
+      const tplJson = await tplRes.json();
+
+      if (colJson.success) {
+        setCollections(colJson.collections || []);
+        setColMigrationRequired(Boolean(colJson.migrationRequired));
+
+        // Generate QR for each collection
+        if (typeof window !== 'undefined' && business.slug) {
+          const entries = await Promise.all(
+            (colJson.collections || []).map(async (c: ReviewCollection) => {
+              const url = `${window.location.origin}/r/${business.slug}?c=${encodeURIComponent(c.slug)}`;
+              const dataUrl = await QRCode.toDataURL(url, { width: 180, margin: 1 });
+              return [c.id, dataUrl] as const;
+            })
+          );
+          setColQrMap(Object.fromEntries(entries));
+        }
+      }
+      if (tplJson.success) {
+        setSavedTemplates(tplJson.templates || []);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, [business?.id, business?.slug]);
+
+  useEffect(() => {
+    loadCollectionsAndTemplates();
+  }, [loadCollectionsAndTemplates]);
+
+  const copyText = async (text: string, id: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(id);
+      setTimeout(() => setCopied(null), 2000);
+    } catch {
+      // ignore
     }
   };
 
-  const handleDownloadQR = () => {
-    if (!qrCodeDataUrl) return;
+  const downloadDataUrl = (dataUrl: string, filename: string) => {
     const a = document.createElement('a');
-    a.href = qrCodeDataUrl;
-    a.download = `${business?.slug || 'review'}-qr-code.png`;
+    a.href = dataUrl;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
   };
 
-  const handleSaveBusiness = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveTheme = async () => {
     if (!business?.id) return;
-
-    setSaving(true);
-    setSaveSuccess(false);
-    setSaveError(null);
-
+    setSavingTheme(true);
+    setThemeNotice(null);
     try {
       const supabase = createClient();
-
-      // Clean description
-      const cleanDesc = description.trim();
-
-      // First try updating with native review_template column
-      let updatePayload: Record<string, unknown> = {
-        name: name.trim(),
-        description: cleanDesc || null,
-        website: website.trim() || null,
-        industry: industry.trim() || null,
-        review_template: selectedTemplate,
-        updated_at: new Date().toISOString(),
-      };
-
-      let { error } = await supabase
+      const { error } = await supabase
         .from('businesses')
-        .update(updatePayload)
+        .update({ review_template: selectedTheme, updated_at: new Date().toISOString() })
         .eq('id', business.id);
 
-      // If review_template column does not exist yet in DB, fallback to embedding in description
-      if (error && error.message?.includes('review_template')) {
-        const descWithTag = cleanDesc
-          ? `${cleanDesc} [template:${selectedTemplate}]`
-          : `[template:${selectedTemplate}]`;
-
-        updatePayload = {
-          name: name.trim(),
-          description: descWithTag,
-          website: website.trim() || null,
-          industry: industry.trim() || null,
-          updated_at: new Date().toISOString(),
-        };
-
-        const retryRes = await supabase
-          .from('businesses')
-          .update(updatePayload)
-          .eq('id', business.id);
-
-        error = retryRes.error;
-      }
-
-      if (error) {
-        setSaveError(error.message);
-      } else {
-        setSaveSuccess(true);
-        setTimeout(() => setSaveSuccess(false), 3500);
-      }
+      if (error) throw error;
+      setThemeNotice({ type: 'success', text: 'Default visual style updated.' });
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'An error occurred while saving.');
+      setThemeNotice({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to save theme.',
+      });
     } finally {
-      setSaving(false);
+      setSavingTheme(false);
     }
   };
 
+  const handleCreateCollection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!business?.id || !newColName.trim()) return;
+    setCreatingCol(true);
+    setThemeNotice(null);
+
+    try {
+      let template_id: string | null = null;
+      let template_snapshot: Record<string, unknown> | null = null;
+      let visual_theme = selectedTheme;
+
+      if (newColTemplateKey.startsWith('saved:')) {
+        const id = newColTemplateKey.replace('saved:', '');
+        const found = savedTemplates.find((t) => t.id === id);
+        if (found) {
+          template_id = found.id;
+          template_snapshot = found as unknown as Record<string, unknown>;
+          visual_theme = (found.visual_theme as TemplateId) || selectedTheme;
+        }
+      } else if (newColTemplateKey.startsWith('preset:')) {
+        const key = newColTemplateKey.replace('preset:', '');
+        const preset = nichePresets.find((p) => p.key === key);
+        if (preset) {
+          visual_theme = preset.recommendedTheme;
+          template_snapshot = {
+            rating_categories: preset.ratingCategories,
+            questions: preset.questions,
+            include_recommend: preset.includeRecommend,
+            privacy_notice: preset.privacyNotice,
+            name: preset.name,
+          };
+        }
+      }
+
+      const res = await fetch('/api/collections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          business_id: business.id,
+          name: newColName.trim(),
+          description: newColDesc.trim() || null,
+          template_id,
+          template_snapshot,
+          visual_theme,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Could not create collection.');
+      }
+
+      setNewColName('');
+      setNewColDesc('');
+      setNewColTemplateKey('');
+      setThemeNotice({ type: 'success', text: 'New review collection link & QR code created.' });
+      loadCollectionsAndTemplates();
+    } catch (err) {
+      setThemeNotice({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to create collection.',
+      });
+    } finally {
+      setCreatingCol(false);
+    }
+  };
+
+  const handleDeleteCollection = async (id: string) => {
+    if (!business?.id) return;
+    await fetch(
+      `/api/collections?id=${encodeURIComponent(id)}&business_id=${encodeURIComponent(business.id)}`,
+      { method: 'DELETE' }
+    );
+    loadCollectionsAndTemplates();
+  };
+
   return (
-    <div className="space-y-8 max-w-5xl">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight text-gray-900">
-          Review Collection Hub
-        </h2>
-        <p className="text-sm text-gray-500 mt-1">
-          Share your review link, download your in-person QR code, and customize your customer review page template.
-        </p>
+    <div className="space-y-6 max-w-6xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-gray-900">
+            Review Collection &amp; QR Codes
+          </h2>
+          <p className="text-sm text-gray-500 mt-1">
+            Share your primary link, create multiple collection pages with different templates, and download QR codes.
+          </p>
+        </div>
+        <Link href="/templates">
+          <Button variant="outline" size="sm" className="gap-1.5">
+            <LayoutTemplate className="h-4 w-4" />
+            Manage Templates
+          </Button>
+        </Link>
       </div>
 
-      {/* Review Link & QR Code Cards */}
+      {themeNotice && (
+        <div
+          className={`flex items-center gap-2 text-sm rounded-xl border p-3.5 ${
+            themeNotice.type === 'success'
+              ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
+              : 'text-red-700 bg-red-50 border-red-200'
+          }`}
+        >
+          {themeNotice.type === 'success' ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          ) : (
+            <AlertCircle className="h-4 w-4 shrink-0" />
+          )}
+          <span>{themeNotice.text}</span>
+        </div>
+      )}
+
+      {/* Primary Public Link & QR Code */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Public Review Link Card */}
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
               <Link2 className="h-5 w-5 text-indigo-600" />
-              <CardTitle>Direct Review Link</CardTitle>
+              <CardTitle>Primary Review Link</CardTitle>
             </div>
             <CardDescription>
-              Share this link directly via email, SMS, or post-purchase followups.
+              Uses your active default template for {NICHE_LABELS[businessNiche]}.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-gray-700">
-                Public Review URL
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  readOnly
-                  value={publicUrl}
-                  className="w-full text-xs font-mono bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-gray-700 focus:outline-none select-all"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={copied ? 'secondary' : 'primary'}
-                  onClick={handleCopy}
-                  className="shrink-0 flex items-center gap-1.5"
-                >
-                  {copied ? (
-                    <>
-                      <Check className="h-4 w-4 text-emerald-600" />
-                      <span>Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-4 w-4" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </Button>
-              </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={publicUrl}
+                className="w-full text-xs font-mono bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-gray-700 select-all"
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant={copied === 'main' ? 'secondary' : 'primary'}
+                onClick={() => copyText(publicUrl, 'main')}
+                className="shrink-0 gap-1.5"
+              >
+                {copied === 'main' ? (
+                  <>
+                    <Check className="h-4 w-4 text-emerald-600" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" />
+                    Copy
+                  </>
+                )}
+              </Button>
             </div>
-
-            <div className="pt-2 flex items-center justify-between">
+            {publicUrl && (
               <a
                 href={publicUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-800"
               >
-                Open public review page in new tab
+                Preview customer review form
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
-              <span className="text-xs font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
-                Active Theme: {REVIEW_TEMPLATES[selectedTemplate]?.name}
-              </span>
-            </div>
-
-            <div className="bg-indigo-50/70 border border-indigo-100 rounded-lg p-3 text-xs text-indigo-900 space-y-1">
-              <p className="font-semibold">💡 Collection Tip</p>
-              <p className="text-indigo-700 leading-relaxed">
-                Add this link to your automated order receipts or print the QR code below on table tents, counters, and invoices.
-              </p>
-            </div>
+            )}
           </CardContent>
         </Card>
 
-        {/* QR Code Card */}
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
               <QrCode className="h-5 w-5 text-indigo-600" />
-              <CardTitle>In-Person QR Code</CardTitle>
+              <CardTitle>Primary QR Code</CardTitle>
             </div>
-            <CardDescription>
-              Display at checkout counters, tables, or product packaging.
-            </CardDescription>
+            <CardDescription>Print on receipts, tables, checkout counters, or flyers.</CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col sm:flex-row items-center gap-6">
-            <div className="bg-white p-3 rounded-xl border border-gray-200 shadow-sm shrink-0">
+          <CardContent className="flex items-center gap-6">
+            <div className="bg-white p-2.5 rounded-xl border border-gray-200 shadow-sm shrink-0">
               {qrCodeDataUrl ? (
-                <img
-                  src={qrCodeDataUrl}
-                  alt="Review QR Code"
-                  className="w-40 h-40 object-contain rounded"
-                />
+                <img src={qrCodeDataUrl} alt="Review QR Code" className="w-28 h-28 object-contain" />
               ) : (
-                <div className="w-40 h-40 bg-gray-100 animate-pulse rounded flex items-center justify-center text-xs text-gray-400">
-                  Generating QR...
-                </div>
+                <div className="w-28 h-28 bg-gray-100 animate-pulse rounded" />
               )}
             </div>
-
-            <div className="space-y-3 text-center sm:text-left">
-              <div>
-                <h4 className="text-sm font-semibold text-gray-900">
-                  Scan to Review
-                </h4>
-                <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-                  Customers can scan with their phone camera to instantly leave feedback without installing any app.
-                </p>
-              </div>
-
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleDownloadQR}
-                disabled={!qrCodeDataUrl}
-                className="flex items-center gap-2"
-              >
-                <Download className="h-4 w-4" />
-                Download High-Res PNG
-              </Button>
-            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => downloadDataUrl(qrCodeDataUrl, `${business.slug}-qr-code.png`)}
+              disabled={!qrCodeDataUrl}
+              className="gap-2"
+            >
+              <Download className="h-4 w-4" />
+              Download PNG
+            </Button>
           </CardContent>
         </Card>
       </div>
 
-      {/* Review Page Template Selector */}
+      {/* Multiple Review Collection Pages */}
       <Card>
         <CardHeader>
-          <div className="flex items-center gap-2">
-            <Palette className="h-5 w-5 text-indigo-600" />
-            <CardTitle>Review Page Template & Design</CardTitle>
-          </div>
+          <CardTitle className="text-base">Multiple Review Collections (Links &amp; QR Codes)</CardTitle>
           <CardDescription>
-            Choose a visual style for your customer feedback page. Each template is uniquely styled with custom colors, badges, and atmosphere. Default is selected automatically if not customized.
+            Create separate collection pages for different branches, dining areas, or feedback templates and track submissions individually.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {(Object.keys(REVIEW_TEMPLATES) as TemplateId[]).map((tmplKey) => {
-              const tmpl = REVIEW_TEMPLATES[tmplKey];
-              const isSelected = selectedTemplate === tmplKey;
+        <CardContent className="space-y-6">
+          {colMigrationRequired && (
+            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 p-3 rounded-lg">
+              Run <code className="font-mono">supabase/migrations/001_product_upgrade.sql</code> in Supabase to enable multiple collection pages.
+            </p>
+          )}
 
-              return (
-                <div
-                  key={tmplKey}
-                  onClick={() => setSelectedTemplate(tmplKey)}
-                  className={cn(
-                    'p-4 rounded-xl border-2 transition-all cursor-pointer relative flex flex-col justify-between hover:shadow-md text-left',
-                    isSelected
-                      ? 'border-indigo-600 bg-indigo-50/20 ring-2 ring-indigo-500/20'
-                      : 'border-gray-200 bg-white hover:border-gray-300'
-                  )}
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
-                        {tmpl.badge}
-                      </span>
-                      {isSelected && (
-                        <div className="h-5 w-5 rounded-full bg-indigo-600 text-white flex items-center justify-center">
-                          <Check className="h-3.5 w-3.5" />
-                        </div>
-                      )}
-                    </div>
-
-                    <h4 className="font-bold text-sm text-gray-900">{tmpl.name}</h4>
-                    <p className="text-xs text-gray-500 leading-relaxed">
-                      {tmpl.description}
-                    </p>
-                  </div>
-
-                  {/* Visual Color Palette Swatches */}
-                  <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between">
-                    <span className="text-[11px] text-gray-400 font-medium">Palette:</span>
-                    <div className="flex items-center gap-1.5">
-                      <div
-                        className="h-4 w-4 rounded-full border border-gray-300"
-                        style={{ backgroundColor: tmpl.previewColors.bg }}
-                        title="Background"
-                      />
-                      <div
-                        className="h-4 w-4 rounded-full border border-gray-300"
-                        style={{ backgroundColor: tmpl.previewColors.card }}
-                        title="Card Surface"
-                      />
-                      <div
-                        className="h-4 w-4 rounded-full"
-                        style={{ backgroundColor: tmpl.previewColors.accent }}
-                        title="Primary Accent"
-                      />
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-xl bg-gray-50 border border-gray-200">
-            <div className="flex items-center gap-3">
-              <Sparkles className="h-5 w-5 text-indigo-600" />
-              <div>
-                <p className="text-sm font-semibold text-gray-900">
-                  Active Template: <span className="text-indigo-600">{REVIEW_TEMPLATES[selectedTemplate]?.name}</span>
-                </p>
-                <p className="text-xs text-gray-500">
-                  Remember to click &quot;Save Changes&quot; below to update your public review page.
-                </p>
-              </div>
-            </div>
-
-            {publicUrl && (
-              <a
-                href={publicUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
+          <form onSubmit={handleCreateCollection} className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end p-4 rounded-xl bg-gray-50 border border-gray-200">
+            <Input
+              label="Collection Name"
+              value={newColName}
+              onChange={(e) => setNewColName(e.target.value)}
+              placeholder="e.g. Takeaway Counter"
+              required
+            />
+            <Input
+              label="Custom Greeting (Optional)"
+              value={newColDesc}
+              onChange={(e) => setNewColDesc(e.target.value)}
+              placeholder="Rate your takeaway order!"
+            />
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Template Structure</label>
+              <select
+                value={newColTemplateKey}
+                onChange={(e) => setNewColTemplateKey(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white"
               >
-                Live Preview
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            )}
-          </div>
+                <option value="">Default ({NICHE_LABELS[businessNiche]})</option>
+                {savedTemplates.length > 0 && (
+                  <optgroup label="Your Saved Templates">
+                    {savedTemplates.map((t) => (
+                      <option key={t.id} value={`saved:${t.id}`}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label={`${NICHE_LABELS[businessNiche]} Presets`}>
+                  {nichePresets.map((p) => (
+                    <option key={p.key} value={`preset:${p.key}`}>
+                      {p.name}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            </div>
+            <Button type="submit" loading={creatingCol} className="gap-1.5">
+              <Plus className="h-4 w-4" />
+              Create Link
+            </Button>
+          </form>
+
+          {collections.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {collections.map((col) => {
+                const colUrl =
+                  typeof window !== 'undefined'
+                    ? `${window.location.origin}/r/${business.slug}?c=${encodeURIComponent(col.slug)}`
+                    : '';
+                return (
+                  <div key={col.id} className="p-4 rounded-xl border border-gray-200 flex gap-4 items-center bg-white">
+                    {colQrMap[col.id] && (
+                      <img src={colQrMap[col.id]} alt={col.name} className="w-20 h-20 border rounded-lg shrink-0" />
+                    )}
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-semibold text-sm text-gray-900 truncate">{col.name}</h4>
+                        <Badge variant="info">{col.submission_count || 0} reviews</Badge>
+                      </div>
+                      <p className="text-[11px] text-gray-500 font-mono truncate">{colUrl}</p>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        <Button size="sm" variant="outline" onClick={() => copyText(colUrl, col.id)} className="text-xs gap-1">
+                          {copied === col.id ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                          {copied === col.id ? 'Copied' : 'Copy Link'}
+                        </Button>
+                        {colQrMap[col.id] && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => downloadDataUrl(colQrMap[col.id], `${col.slug}-qr.png`)}
+                            className="text-xs gap-1"
+                          >
+                            <Download className="h-3 w-3" />
+                            QR
+                          </Button>
+                        )}
+                        <a href={colUrl} target="_blank" rel="noopener noreferrer">
+                          <Button size="sm" variant="ghost" className="text-xs gap-1">
+                            <ExternalLink className="h-3 w-3" />
+                            Open
+                          </Button>
+                        </a>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleDeleteCollection(col.id)}
+                          className="text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* Business Details & Profile Settings */}
+      {/* Default Visual Style (preserved from previous version) */}
       <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <Building className="h-5 w-5 text-indigo-600" />
-            <CardTitle>Business Review Profile & Details</CardTitle>
+        <CardHeader className="flex flex-row items-center justify-between gap-4">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Palette className="h-5 w-5 text-indigo-600" />
+              Visual Appearance Theme
+            </CardTitle>
+            <CardDescription>Optional color theme applied to your primary review form.</CardDescription>
           </div>
-          <CardDescription>
-            This information is shown to customers on the public review submission page.
-          </CardDescription>
+          <Button size="sm" onClick={handleSaveTheme} loading={savingTheme} className="gap-1.5">
+            <Save className="h-4 w-4" />
+            Save Theme
+          </Button>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSaveBusiness} className="space-y-4">
-            {saveSuccess && (
-              <div className="flex items-center gap-2 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>Business settings and template updated successfully!</span>
-              </div>
-            )}
-
-            {saveError && (
-              <div className="flex items-center gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{saveError}</span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Input
-                label="Business Name"
-                id="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                placeholder="e.g. Trust Restaurant"
-              />
-
-              <Input
-                label="Industry / Category"
-                id="industry"
-                value={industry}
-                onChange={(e) => setIndustry(e.target.value)}
-                placeholder="e.g. Restaurant, Hospitality, Retail, Tech"
-              />
-            </div>
-
-            <Input
-              label="Website (Optional)"
-              id="website"
-              type="url"
-              value={website}
-              onChange={(e) => setWebsite(e.target.value)}
-              placeholder="https://example.com"
-            />
-
-            <div className="space-y-1">
-              <label
-                htmlFor="description"
-                className="block text-sm font-medium text-gray-700"
-              >
-                Public Greeting / Subtitle
-              </label>
-              <textarea
-                id="description"
-                rows={3}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Thank you for visiting! Please share your thoughts to help us serve you better."
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-              />
-            </div>
-
-            <div className="flex justify-end pt-3">
-              <Button
-                type="submit"
-                loading={saving}
-                className="flex items-center gap-2 px-6"
-              >
-                <Save className="h-4 w-4" />
-                Save Changes & Template
-              </Button>
-            </div>
-          </form>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {(Object.keys(REVIEW_TEMPLATES) as TemplateId[]).map((key) => {
+              const t = REVIEW_TEMPLATES[key];
+              const isSelected = selectedTheme === key;
+              return (
+                <button
+                  type="button"
+                  key={key}
+                  onClick={() => setSelectedTheme(key)}
+                  className={cn(
+                    'p-3 rounded-xl border-2 text-left transition-all cursor-pointer',
+                    isSelected ? 'border-indigo-600 bg-indigo-50/30' : 'border-gray-200 hover:border-gray-300'
+                  )}
+                >
+                  <div className="flex gap-1 mb-2">
+                    <span className="h-3.5 w-3.5 rounded-full border border-gray-300" style={{ backgroundColor: t.previewColors.bg }} />
+                    <span className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: t.previewColors.accent }} />
+                  </div>
+                  <p className="text-xs font-semibold text-gray-900 truncate">{t.name}</p>
+                </button>
+              );
+            })}
+          </div>
         </CardContent>
       </Card>
     </div>

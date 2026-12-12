@@ -1,24 +1,10 @@
-
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => {
-    const entities: Record<string, string> = {
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;',
-    };
-
-    return entities[char];
-  });
-}
+import { sendEmailViaResend, isValidEmail } from '@/lib/email/resend';
+import { buildOwnerReplyEmail } from '@/lib/email/templates';
 
 export async function POST(request: NextRequest) {
   try {
-    // Authenticate owner
     const supabase = await createClient();
 
     const {
@@ -27,14 +13,10 @@ export async function POST(request: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (authError || !user) {
-      return NextResponse.json(
-        { error: 'Please log in first.' },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: 'Please log in first.' }, { status: 401 });
     }
 
     const body = await request.json();
-
     const { review_id, reply, resolve } = body;
 
     if (
@@ -49,28 +31,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Fetch review
+    // Fetch review with RLS
     const { data: review, error: reviewError } = await supabase
       .from('reviews')
-      .select(
-        'id, business_id, customer_email, customer_name, comment'
-      )
+      .select('id, business_id, customer_email, customer_name, comment, rating')
       .eq('id', review_id)
       .maybeSingle();
 
     if (reviewError || !review) {
-      console.error('Review lookup error:', reviewError);
-
       return NextResponse.json(
         { error: 'Review not found or access denied.' },
         { status: 404 }
       );
     }
 
-    // Verify business belongs to logged-in owner
+    // Verify ownership
     const { data: business, error: businessError } = await supabase
       .from('businesses')
-      .select('id, name, slug')
+      .select('*')
       .eq('id', review.business_id)
       .eq('owner_id', user.id)
       .maybeSingle();
@@ -84,10 +62,9 @@ export async function POST(request: NextRequest) {
 
     const cleanReply = reply.trim();
     const repliedAt = new Date().toISOString();
-
     const newStatus = resolve === true ? 'resolved' : 'replied';
 
-    // Save reply first
+    // Save the actual owner's reply (never replaced by AI)
     const { data: updatedReview, error: updateError } = await supabase
       .from('reviews')
       .update({
@@ -100,149 +77,124 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
 
     if (updateError || !updatedReview) {
-      console.error('Reply save error:', updateError);
-
       return NextResponse.json(
-        {
-          error: updateError?.message || 'Reply could not be saved.',
-        },
+        { error: updateError?.message || 'Reply could not be saved.' },
         { status: 500 }
       );
     }
 
-    // If email is unavailable, reply remains saved
-    if (!review.customer_email) {
+    // Validate customer email existence
+    if (!isValidEmail(review.customer_email)) {
+      await supabase
+        .from('reviews')
+        .update({
+          email_delivery_status: 'skipped',
+          email_error: 'Customer email is missing or invalid.',
+        })
+        .eq('id', review_id)
+        .then(() => undefined, () => undefined);
+
       return NextResponse.json({
         success: true,
         emailSent: false,
-        message: 'Reply saved. Customer email is not available.',
+        emailStatus: 'skipped',
+        message: 'Reply saved. Customer email address is not available for this review.',
         repliedAt,
         status: newStatus,
       });
     }
 
-    // Resend configuration
-    const resendKey = process.env.RESEND_API_KEY;
-    const fromEmail = process.env.RESEND_FROM_EMAIL;
+    // Build professional owner-reply email using ACTUAL owner response
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+    const reviewUrl = `${appUrl}/r/${encodeURIComponent(business.slug)}`;
 
-    if (!resendKey || !fromEmail) {
-      console.error('Resend configuration is missing.');
+    const emailContent = buildOwnerReplyEmail({
+      businessName: business.name,
+      customerName: review.customer_name,
+      originalComment: review.comment || '',
+      rating: review.rating || 5,
+      ownerReply: cleanReply,
+      reviewUrl,
+      contactEmail: business.contact_email || business.reply_to_email || null,
+      contactPhone: business.phone || null,
+      website: business.website || null,
+    });
 
-      return NextResponse.json({
-        success: true,
-        emailSent: false,
-        message: 'Reply saved, but email configuration is missing.',
-        repliedAt,
-        status: newStatus,
-      });
-    }
+    const sendResult = await sendEmailViaResend({
+      supabase,
+      businessId: business.id,
+      reviewId: review.id,
+      emailType: 'owner_reply',
+      to: review.customer_email,
+      recipientName: review.customer_name || null,
+      replyTo: business.reply_to_email || business.contact_email || null,
+      subject: emailContent.subject,
+      html: emailContent.html,
+      text: emailContent.text,
+      metadata: {
+        review_rating: review.rating,
+        resolved: resolve === true,
+      },
+    });
 
-    const appUrl =
-      process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-
-    const reviewUrl =
-      `${appUrl.replace(/\/$/, '')}/r/${encodeURIComponent(business.slug)}`;
-
-    const customerName = escapeHtml(
-      review.customer_name || 'Customer'
-    );
-
-    const businessName = escapeHtml(business.name);
-    const safeReply = escapeHtml(cleanReply);
-    const safeComment = escapeHtml(review.comment || '');
-
-    // Send customer email
+    // Update email delivery tracking columns on reviews table (gracefully ignore if migration pending)
     try {
-      const emailResponse = await fetch(
-        'https://api.resend.com/emails',
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${resendKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: fromEmail,
-            to: [review.customer_email],
-            subject: `${business.name} has responded to your review`,
-            html: `
-              <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px;color:#222;">
-                <h2>Business Response Received!</h2>
+      await supabase
+        .from('reviews')
+        .update({
+          email_delivery_status: sendResult.status,
+          email_sent_at: sendResult.success ? new Date().toISOString() : null,
+          email_error: sendResult.success ? null : sendResult.error || 'Delivery failed',
+          last_email_log_id: sendResult.logId || null,
+        })
+        .eq('id', review_id);
+    } catch {
+      // Optional migration columns may not be applied yet
+    }
 
-                <p>Hello ${customerName},</p>
-
-                <p>
-                  <strong>${businessName}</strong>
-                  has responded to your feedback.
-                </p>
-
-                <div style="background:#f5f5f5;padding:16px;border-radius:8px;margin:20px 0;">
-                  <h3>Your Review</h3>
-                  <p>${safeComment}</p>
-                </div>
-
-                <div style="background:#eef2ff;padding:16px;border-radius:8px;margin:20px 0;">
-                  <h3>Business Response</h3>
-                  <p style="white-space:pre-wrap;">${safeReply}</p>
-                </div>
-
-                <p>
-                  <a href="${reviewUrl}"
-                    style="display:inline-block;background:#4f46e5;color:white;padding:12px 20px;text-decoration:none;border-radius:8px;">
-                    View Public Review
-                  </a>
-                </p>
-
-                <p>Thank you for sharing your feedback!</p>
-                <p>Feedback360</p>
-              </div>
-            `,
-          }),
-        }
-      );
-
-      const emailResult = await emailResponse.json();
-
-      if (!emailResponse.ok) {
-        console.error('Resend error:', emailResult);
-
-        return NextResponse.json({
-          success: true,
-          emailSent: false,
-          message: 'Reply saved, but email delivery failed.',
-          repliedAt,
-          status: newStatus,
-        });
-      }
-
-      return NextResponse.json({
-        success: true,
-        emailSent: true,
-        message: 'Reply saved and customer notified by email.',
-        repliedAt,
-        status: newStatus,
-      });
-    } catch (emailError) {
-      console.error('Email sending error:', emailError);
-
+    if (!sendResult.configured) {
       return NextResponse.json({
         success: true,
         emailSent: false,
-        message: 'Reply saved, but email could not be sent.',
+        emailConfigured: false,
+        emailStatus: 'failed',
+        emailError: sendResult.error,
+        logId: sendResult.logId,
+        message: `Reply saved, but email delivery is not configured (${sendResult.error}). Configure RESEND_API_KEY and RESEND_FROM_EMAIL, then retry from Email Settings or this review.`,
         repliedAt,
         status: newStatus,
       });
     }
+
+    if (!sendResult.success) {
+      return NextResponse.json({
+        success: true,
+        emailSent: false,
+        emailConfigured: true,
+        emailStatus: 'failed',
+        emailError: sendResult.error,
+        logId: sendResult.logId,
+        message: `Reply saved, but email delivery failed: ${sendResult.error}. You can retry sending it.`,
+        repliedAt,
+        status: newStatus,
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      emailSent: true,
+      emailConfigured: true,
+      emailStatus: 'sent',
+      messageId: sendResult.messageId,
+      logId: sendResult.logId,
+      message: 'Reply saved and emailed to the customer successfully.',
+      repliedAt,
+      status: newStatus,
+    });
   } catch (error) {
     console.error('Review response API error:', error);
-
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Internal server error.',
-      },
+      { error: error instanceof Error ? error.message : 'Internal server error.' },
       { status: 500 }
     );
   }

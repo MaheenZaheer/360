@@ -128,12 +128,20 @@ async function callGoogle(prompt: string, config: AIProviderConfig): Promise<str
     .join('');
 }
 
-function buildAnalysisPrompt(reviews: Review[]): string {
-  const reviewTexts = reviews.map((r, i) =>
-    `Review ${i + 1} (Rating: ${r.rating}/5): "${r.comment}"`
-  ).join('\n');
+function buildAnalysisPrompt(reviews: Review[], nicheContext?: string): string {
+  const reviewTexts = reviews.map((r, i) => {
+    const cats = r.category_ratings
+      ? ` [Categories: ${Object.entries(r.category_ratings).map(([k, v]) => `${k}=${v}/5`).join(', ')}]`
+      : '';
+    return `Review ${i + 1} (Rating: ${r.rating}/5)${cats}: "${r.comment}"`;
+  }).join('\n');
+
+  const nicheLine = nicheContext
+    ? `Business industry/niche: "${nicheContext}". Classify complaints and topics using categories relevant to this industry.\n`
+    : '';
 
   return `Analyze these ${reviews.length} customer reviews and provide a comprehensive analysis.
+${nicheLine}Important: Do NOT classify an overall positive review (4-5 stars) as negative just because it mentions one minor issue. Separate actual customer facts from your recommendations.
 
 ${reviewTexts}
 
@@ -149,14 +157,17 @@ Respond with a JSON object in this exact format:
     { "topic": "<topic name>", "count": <mention count>, "sentiment": "positive|neutral|negative" }
   ],
   "key_concerns": ["<concern 1>", "<concern 2>"],
+  "repeated_problems": ["<recurring issue 1>", "<recurring issue 2>"],
   "strengths": ["<strength 1>", "<strength 2>"],
   "recommendations": ["<recommendation 1>", "<recommendation 2>"],
+  "urgency_level": "low|medium|high|critical",
   "summary": "<2-3 sentence summary of overall customer sentiment and key findings>"
 }`;
 }
 
 function buildSentimentPrompt(review: Review): string {
-  return `Classify the sentiment of this customer review as exactly one of: "positive", "neutral", or "negative".
+  return `Classify the overall sentiment of this customer review as exactly one of: "positive", "neutral", or "negative".
+Important: Do NOT classify an overall positive review as negative merely because it mentions one minor flaw.
 
 Rating: ${review.rating}/5
 Review: "${review.comment}"
@@ -164,7 +175,7 @@ Review: "${review.comment}"
 Respond with a JSON object: { "sentiment": "positive|neutral|negative" }`;
 }
 
-export async function analyzeReviews(reviews: Review[]): Promise<{
+export async function analyzeReviews(reviews: Review[], nicheContext?: string): Promise<{
   success: boolean;
   data?: AnalysisData;
   error?: string;
@@ -189,7 +200,7 @@ export async function analyzeReviews(reviews: Review[]): Promise<{
   }
 
   try {
-    const prompt = buildAnalysisPrompt(reviews);
+    const prompt = buildAnalysisPrompt(reviews, nicheContext);
     const rawResponse = await callAI(prompt, config);
 
     // Parse the JSON response, handling potential markdown code block wrapping

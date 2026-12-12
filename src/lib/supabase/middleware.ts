@@ -41,7 +41,9 @@ export async function updateSession(request: NextRequest) {
       '/reset-password',
       '/r/',
       '/api/reviews',
-      '/api/analyze',
+      '/api/webhooks/resend',
+      '/api/cron/reports',
+      '/api/admin/',
       '/auth/callback',
     ];
     const isPublicRoute = publicRoutes.some((route) =>

@@ -40,10 +40,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. Verify business ownership
+    // 2. Verify business ownership (include niche/industry for smarter categorization)
     const { data: business, error: bizError } = await supabase
       .from('businesses')
-      .select('id, name')
+      .select('id, name, industry')
       .eq('id', business_id)
       .eq('owner_id', user.id)
       .maybeSingle();
@@ -92,8 +92,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 5. Run AI analysis
-    const analysisResponse = await analyzeReviews(reviews as Review[]);
+    // 5. Run AI analysis with business niche context
+    const analysisResponse = await analyzeReviews(
+      reviews as Review[],
+      business.industry || undefined
+    );
 
     if (!analysisResponse.success || !analysisResponse.data) {
       return NextResponse.json(

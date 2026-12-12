@@ -4,6 +4,7 @@ import React from 'react';
 import type { Review } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { timeAgo } from '@/lib/utils';
+import { getEffectiveSentiment, isEmailFailed, needsAttention } from '@/lib/analytics';
 import { Star, User } from 'lucide-react';
 
 interface ReviewItemProps {
@@ -12,21 +13,17 @@ interface ReviewItemProps {
 }
 
 export function ReviewItem({ review, compact = false }: ReviewItemProps) {
-  const getBadgeVariant = (sentiment: string | null) => {
-    switch (sentiment) {
-      case 'positive':
-        return 'success';
-      case 'negative':
-        return 'danger';
-      case 'neutral':
-        return 'warning';
-      default:
-        return 'default';
-    }
-  };
+  const sentiment = getEffectiveSentiment(review);
+  const badgeVariant =
+    sentiment === 'positive' ? 'success' : sentiment === 'negative' ? 'danger' : 'warning';
+  const alert = needsAttention(review);
 
   return (
-    <div className="py-4 border-b border-gray-100 last:border-b-0">
+    <div
+      className={`py-4 border-b border-gray-100 last:border-b-0 ${
+        alert ? 'border-l-2 border-l-red-500 pl-3 -ml-3 bg-red-50/25' : ''
+      }`}
+    >
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-2.5">
           <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 shrink-0">
@@ -48,21 +45,26 @@ export function ReviewItem({ review, compact = false }: ReviewItemProps) {
                 ))}
               </div>
               <span className="text-xs text-gray-400">•</span>
-              <span className="text-xs text-gray-400">
-                {timeAgo(review.created_at)}
-              </span>
+              <span className="text-xs text-gray-400">{timeAgo(review.created_at)}</span>
             </div>
           </div>
         </div>
 
-        {review.sentiment && (
-          <Badge
-            variant={getBadgeVariant(review.sentiment)}
-            className="capitalize shrink-0"
-          >
-            {review.sentiment}
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <Badge variant={badgeVariant} className="capitalize">
+            {sentiment}
           </Badge>
-        )}
+          {isEmailFailed(review) && (
+            <Badge variant="danger" className="text-[10px]">
+              Email Failed
+            </Badge>
+          )}
+          {review.status === 'resolved' && (
+            <Badge variant="success" className="text-[10px]">
+              Resolved
+            </Badge>
+          )}
+        </div>
       </div>
 
       <p
