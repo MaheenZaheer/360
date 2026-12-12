@@ -1,225 +1,461 @@
-# Feedback360 — AI-Powered Customer Review Analysis System
+# Feedback360 — AI-Powered Customer Review Management System
 
-**Feedback360** is a modern, production-ready SaaS web application built from scratch to help businesses collect authentic customer reviews, visualize sentiment and rating trends, and harness secure server-side AI to surface recurring complaints, customer satisfaction drivers, and actionable recommendations.
+Feedback360 is a multi-business customer feedback and review management platform that helps businesses collect customer reviews, analyse feedback using AI, identify problems, respond to customers, and improve their services through data-driven insights.
 
----
-
-## 🌟 Key Features
-
-### 1. Business Dashboard
-- **Real-Time KPIs**: Total reviews count, average rating, positive sentiment percentage, and customer satisfaction index.
-- **Interactive Visualizations**: 
-  - Dynamic 14-day review volume and rating trends (Recharts Area Chart).
-  - Donut chart for sentiment distribution (Positive, Neutral, Critical).
-  - Horizontal bar breakdown across 5-star rating tiers.
-- **AI Highlight Card**: Immediate access to key concerns and high-priority action items.
-- **Recent Reviews**: Instant feed of the latest submissions with star ratings and sentiment badges.
-- **Empty States**: Helpful zero-state onboarding guiding new businesses to share their public link.
-
-### 2. Frictionless Review Collection & QR Codes
-- **Direct Review URL**: Each business receives a unique, branded public link (`/r/[slug]`).
-- **One-Click Link Copy**: Instant clipboard copy with visual confirmation.
-- **Dynamic In-Person QR Code**: Generated on-the-fly via canvas, downloadable as high-resolution PNG for checkout counters, tables, and receipts.
-- **Business Profile Editor**: Customize business name, industry, website, and customer greetings shown on the review form.
-
-### 3. Public Customer Review Page (`/r/[slug]`)
-- **Safe Public Route**: Queries only public-safe business information without leaking internal owner IDs or credentials.
-- **Interactive Rating Interface**: Five-star rating selector with responsive hover effects.
-- **Optional Identification**: Customers can leave their name or submit anonymously.
-- **Submission Feedback**: Inline validation, character counters, loading states, and a clean thank-you confirmation.
-
-### 4. Comprehensive Review Management (`/reviews`)
-- **Multi-Dimension Filtering**: Filter by sentiment (Positive, Neutral, Negative) and star rating (1 to 5 stars).
-- **Instant Search**: Search through customer names or review text.
-- **Flexible Sorting**: Sort by newest, oldest, highest rating, or lowest rating.
-- **Expandable Comments**: Read full feedback with expand/collapse toggle.
-- **CSV Data Export**: One-click download of filtered reviews formatted with date, customer, rating, sentiment, and comments.
-
-### 5. Server-Side AI Intelligence (`/analysis`)
-- **Configurable Multi-Provider Engine**: Supports **OpenAI** (`gpt-4o-mini`), **Anthropic** (`claude-3-haiku`), or **Google Gemini** (`gemini-1.5-flash`).
-- **100% Genuine AI Execution**: No fake or simulated AI data. When API keys are not configured, the system provides a clear status notice with exact configuration steps.
-- **Structured Intelligence Extraction**:
-  - Executive sentiment summary.
-  - Frequently mentioned topics with mention counts and sentiment tags.
-  - What customers love (strengths and delights).
-  - Recurring complaints and service friction points.
-  - Actionable business recommendations.
-- **Analysis Snapshots**: Historical log of past AI analyses saved in PostgreSQL.
-
-### 6. Performance Reports (`/reports`)
-- **Custom Date Ranges**: Flexible start and end date pickers with quick presets (7, 30, and 90 days).
-- **Time Aggregations**: Group reviews by Daily, Weekly, or Monthly intervals.
-- **Stacked Sentiment Evolution**: Visualizes positive, neutral, and critical feedback distribution over time.
-- **Report CSV Export**: Export date-filtered metrics and reviews for executive reporting.
+Businesses can create customised review collection pages, collect feedback through QR codes, monitor customer satisfaction, generate detailed reports, and communicate with customers through email.
 
 ---
 
-## 🛠️ Tech Stack & Architecture
+## Key Features
 
-- **Framework**: [Next.js 16](https://nextjs.org/) (App Router, Server Components & Server Actions)
-- **Language**: [TypeScript 5](https://www.typescriptlang.org/) (Strict type safety)
-- **Styling**: [Tailwind CSS 4](https://tailwindcss.com/) with a clean white/light slate background and tasteful indigo accent scheme
-- **Icons**: [Lucide React](https://lucide.dev/)
-- **Charts**: [Recharts](https://recharts.org/)
-- **QR Generation**: [qrcode](https://www.npmjs.com/package/qrcode)
-- **Database & Auth**: [Supabase](https://supabase.com/) (PostgreSQL with Row Level Security and SSR cookie sessions)
+### 1. Business Management & Authentication
+- Secure user registration and login.
+- Supabase authentication.
+- Business-specific onboarding.
+- Business profile management.
+- Multi-business support.
+- Protected dashboard and role-based access.
+- Business-specific data isolation using Row Level Security (RLS).
+
+### 2. Customer Review Collection
+- Generate unique public review links.
+- Generate QR codes for review collection.
+- Create multiple review collection pages.
+- Collect customer names and email addresses.
+- Customised customer review forms.
+- Star ratings and written feedback.
+- Mobile-friendly review submission pages.
+- Business-specific review collections.
+
+### 3. AI-Powered Review Analysis
+Analyse customer feedback using integrated AI providers.
+
+Supported providers include:
+- OpenAI
+- Anthropic
+- Google Gemini
+- Local NLP fallback
+
+Analysis capabilities include:
+- Sentiment classification.
+- Positive, negative and neutral feedback identification.
+- Customer satisfaction analysis.
+- Common complaint detection.
+- Frequently appreciated features.
+- Category-based feedback analysis.
+- Repeated problem identification.
+- Urgency detection.
+- AI-generated business improvement suggestions.
+
+### 4. Review Management & Owner Responses
+- View and manage customer reviews.
+- Identify negative reviews.
+- Highlight unresolved complaints.
+- Filter reviews by sentiment and status.
+- Generate AI-assisted reply suggestions.
+- Write customised owner responses.
+- Mark reviews as resolved.
+- Track customer response email delivery.
+- Retry failed email deliveries.
+
+### 5. Business-Specific Review Templates
+
+Feedback360 provides structured review templates for different business industries.
+
+Available categories include:
+
+| Business Type | Review Categories |
+|---|---|
+| Restaurants & Cafes | Food quality, taste, service, ambience, cleanliness |
+| Hotels & Hospitality | Room cleanliness, comfort, staff behaviour, facilities |
+| Retail & Shopping | Product quality, pricing, staff assistance, shopping experience |
+| Healthcare & Clinics | Appointment experience, waiting time, cleanliness, communication |
+| Education & Training | Teaching quality, course content, learning experience |
+| Other Businesses | General service feedback |
+
+Template functionality:
+- Select predefined templates.
+- Preview customer-facing forms.
+- Add and remove questions.
+- Customise rating categories.
+- Reorder questions.
+- Set required fields.
+- Create custom templates.
+- Duplicate existing templates.
+- Manage multiple review collections.
+
+Templates differ in their question structures and feedback categories, not only their visual themes.
+
+### 6. Business-Specific Dashboard
+
+The dashboard provides an overview of business performance.
+
+Dashboard metrics include:
+- Total reviews.
+- Average customer rating.
+- Positive reviews.
+- Negative reviews.
+- Neutral reviews.
+- Unresolved complaints.
+- Pending owner replies.
+- Email delivery failures.
+- Repeated customer complaints.
+- Category-wise ratings.
+
+Dashboard modules adapt to the selected business niche.
+
+### 7. Advanced Reporting
+
+Generate reports based on actual customer review data.
+
+**PDF Reports**
+
+Download professional evaluation reports containing:
+- Business information.
+- Reporting period.
+- Review statistics.
+- Average ratings.
+- Sentiment distribution.
+- AI-generated executive summary.
+- Category-wise ratings.
+- Common complaints.
+- Customer satisfaction insights.
+- Strengths and weaknesses.
+- Unresolved complaints.
+- Improvement recommendations.
+
+**CSV Export**
+
+Export customer review data with relevant fields, including:
+- Review ID.
+- Business name.
+- Customer information.
+- Review date.
+- Ratings.
+- Review text.
+- Sentiment.
+- Detected issues.
+- AI summary.
+- Owner response.
+- Resolution status.
+- Email delivery status.
+
+Reporting periods:
+- Last 7 days.
+- Last 30 days.
+- Last 3 months.
+- Custom date range.
+
+### 8. Email Automation
+
+Powered by Resend.
+
+Email functionality includes:
+- Automatic customer emails containing owner replies.
+- Custom business messages.
+- PDF report delivery.
+- Test emails.
+- Email delivery history.
+- Failed email tracking.
+- Email retry functionality.
+- Business reply-to settings.
+- Verified sender identity.
+- Resend webhook integration.
+
+**Important:** Sending emails requires a verified sender identity and valid Resend configuration. Business contact and reply-to addresses are managed separately from the verified sending identity.
+
+### 9. Custom Email Campaigns & Scheduled Reports
+
+Business owners can:
+- Send customised emails to specific recipients.
+- Add custom subjects and messages.
+- Send PDF reports through email.
+- Schedule daily reports.
+- Schedule weekly reports.
+- Schedule monthly reports.
+- Select reporting time zones.
+- Manage scheduled deliveries.
+- Monitor email delivery history.
+
+Scheduled report execution uses a protected server-side cron endpoint.
 
 ---
 
-## 📁 Project Structure
+## Technology Stack
 
-```
-feedback360-new/
-├── public/                 # Static assets
-├── supabase/
-│   └── schema.sql          # Complete PostgreSQL schema with RLS and triggers
+| Technology | Purpose |
+|---|---|
+| Next.js | Full-stack application framework |
+| TypeScript | Application development |
+| Tailwind CSS | User interface styling |
+| Supabase | Database and authentication |
+| PostgreSQL | Relational database |
+| Supabase RLS | Data access security |
+| OpenAI | AI-powered review analysis |
+| Anthropic | AI-powered review analysis |
+| Google Gemini | AI-powered review analysis |
+| Local NLP | Fallback text analysis |
+| Resend | Email delivery |
+| jsPDF | PDF report generation |
+| jspdf-autotable | PDF tables |
+| Vercel | Application deployment |
+
+---
+
+## Project Structure
+
+```text
+feedback360/
+│
+├── public/
+│
 ├── src/
 │   ├── app/
-│   │   ├── (auth)/         # Public auth routes (login, signup, reset-password)
-│   │   ├── (dashboard)/    # Protected SaaS dashboard
-│   │   │   ├── dashboard/  # Analytics dashboard
-│   │   │   ├── collect/    # Review link, QR code, and business profile
-│   │   │   ├── reviews/    # Reviews list, filtering, search & export
-│   │   │   ├── analysis/   # AI review intelligence & recommendations
-│   │   │   ├── reports/    # Date-range reports & sentiment evolution
-│   │   │   └── layout.tsx  # Auth guard & business context provider
+│   │   ├── (auth)/
+│   │   ├── (dashboard)/
+│   │   │   ├── dashboard/
+│   │   │   ├── reviews/
+│   │   │   ├── collect/
+│   │   │   ├── analysis/
+│   │   │   ├── reports/
+│   │   │   ├── templates/
+│   │   │   ├── campaigns/
+│   │   │   ├── email-settings/
+│   │   │   ├── onboarding/
+│   │   │   └── settings/
+│   │   │
 │   │   ├── api/
-│   │   │   ├── reviews/    # Public endpoint for review submissions & sentiment
-│   │   │   └── analyze/    # Authenticated server-side AI analysis
-│   │   ├── auth/callback/  # Supabase email confirmation code exchange
-│   │   ├── r/[slug]/       # Public customer review submission page
-│   │   ├── layout.tsx      # Root HTML layout with Inter font
-│   │   └── page.tsx        # Root router (redirects to /dashboard or /login)
+│   │   │   ├── analyze/
+│   │   │   ├── reviews/
+│   │   │   ├── email/
+│   │   │   ├── templates/
+│   │   │   ├── collections/
+│   │   │   ├── reports/
+│   │   │   ├── business/
+│   │   │   ├── cron/
+│   │   │   └── webhooks/
+│   │   │
+│   │   └── r/
+│   │
 │   ├── components/
-│   │   ├── charts/         # Recharts components (Trend, Sentiment, Rating)
-│   │   ├── dashboard/      # KPI cards, review items
-│   │   ├── layout/         # Sidebar, topbar, dashboard shell
-│   │   ├── reviews/        # Customer review submission form
-│   │   └── ui/             # Reusable UI primitives (Button, Card, Badge, Input, etc.)
-│   ├── lib/
-│   │   ├── ai/
-│   │   │   └── provider.ts # Server-side AI provider (OpenAI / Anthropic / Google)
-│   │   ├── hooks/
-│   │   │   └── use-business.tsx # React context for active business
-│   │   ├── supabase/       # SSR browser, server, and middleware clients
-│   │   ├── types.ts        # TypeScript schemas & entity models
-│   │   └── utils.ts        # Utility helpers, slug generator, CSV exporter
-│   └── middleware.ts       # Route protection and session refresh middleware
-├── .env.example            # Environment variables template
-├── next.config.ts          # Turbopack Next.js configuration
+│   │   ├── business/
+│   │   ├── dashboard/
+│   │   ├── layout/
+│   │   ├── reviews/
+│   │   └── templates/
+│   │
+│   └── lib/
+│       ├── ai/
+│       ├── email/
+│       ├── reports/
+│       ├── supabase/
+│       ├── analytics.ts
+│       ├── niche-templates.ts
+│       └── types.ts
+│
+├── supabase/
+│   └── migrations/
+│
+├── .env.example
+├── .gitignore
 ├── package.json
-└── tsconfig.json
+├── next.config.ts
+├── tsconfig.json
+└── vercel.json
 ```
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
-### 1. Prerequisites
-- Node.js 18.18+ or 20+
-- A free [Supabase](https://supabase.com/) project
-- An API key for your preferred AI provider (OpenAI, Anthropic, or Google AI) — *optional for core review collection*
+### Prerequisites
 
-### 2. Installation
-Navigate into the project directory and install dependencies:
+Install the following:
+
+- Node.js (LTS recommended).
+- npm.
+- Git.
+- Supabase account.
+- Resend account for email functionality.
+- AI provider API key for AI-powered analysis.
+
+### 1. Clone the Repository
 
 ```bash
-cd feedback360-new
+git clone https://github.com/MaheenZaheer/360.git
+```
+
+Navigate to the project directory:
+
+```bash
+cd 360
+```
+
+### 2. Install Dependencies
+
+```bash
 npm install
 ```
 
-### 3. Database Setup (Supabase)
-1. Go to your **Supabase Dashboard** -> **SQL Editor**.
-2. Open the file `supabase/schema.sql` located in this project.
-3. Paste the entire SQL content and run it.
+### 3. Configure Environment Variables
 
-This script sets up:
-- `profiles`: User accounts linked to Supabase Auth with auto-provisioning triggers.
-- `businesses`: Businesses owned by users with unique public slugs.
-- `reviews`: Customer reviews with ratings (1-5), comments, and sentiments.
-- `analysis_results`: Historical AI analysis snapshots stored as structured JSONB.
-- **Row Level Security (RLS)**: Enforces strict data ownership — business owners can only read/manage their own business data, while customers can safely submit reviews without accessing private tables.
+Create a `.env.local` file in the project root.
 
-### 4. Configure Environment Variables
-Copy `.env.example` to `.env.local`:
-
-```bash
-cp .env.example .env.local
-```
-
-Fill in your configuration:
+Add the following configuration:
 
 ```env
-# Supabase (Project Settings -> API)
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
+# Supabase
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
 
-# AI Provider Configuration (Choose one: openai, anthropic, or google)
-AI_PROVIDER=openai
-AI_API_KEY=sk-proj-your-actual-api-key-here
-AI_MODEL=gpt-4o-mini
+# AI Providers
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+GOOGLE_GEMINI_API_KEY=
 
-# Base URL for public links
-NEXT_PUBLIC_APP_URL=http://localhost:3000
+# Resend Email Configuration
+RESEND_API_KEY=
+RESEND_FROM_EMAIL=
+
+# Resend Webhook
+RESEND_WEBHOOK_SECRET=
+
+# Scheduled Reports
+CRON_SECRET=
 ```
 
-#### Supported AI Providers:
-| Provider | `AI_PROVIDER` | Default `AI_MODEL` | Where to get Key |
-| :--- | :--- | :--- | :--- |
-| **OpenAI** | `openai` | `gpt-4o-mini` | [platform.openai.com](https://platform.openai.com) |
-| **Anthropic** | `anthropic` | `claude-3-haiku-20240307` | [console.anthropic.com](https://console.anthropic.com) |
-| **Google Gemini** | `google` | `gemini-1.5-flash` | [aistudio.google.com](https://aistudio.google.com) |
+Use the exact environment variable names required by the existing application and `.env.example`.
 
-> ℹ️ **Notice**: If `AI_API_KEY` is omitted, the app will continue to run and collect reviews normally, using rule-based sentiment classification. The AI Analysis page will clearly indicate that AI is unconfigured and instruct you on how to activate it.
+Do not commit `.env.local` or expose secret API keys in frontend code.
 
-### 5. Run Development Server
+### 4. Configure Supabase
+
+1. Create a Supabase project.
+2. Copy the project URL and API keys.
+3. Add them to `.env.local`.
+4. Open the Supabase SQL Editor.
+5. Apply the existing database migrations in the correct order.
+
+For the product upgrade, run:
+
+```text
+supabase/migrations/001_product_upgrade.sql
+```
+
+This migration adds the database structures required for the new functionality.
+
+Do not reset the existing database.
+
+### 5. Configure Resend
+
+1. Create a Resend account.
+2. Add a domain you own.
+3. Configure the DNS records provided by Resend.
+4. Verify your sending domain.
+5. Generate an API key.
+6. Configure `RESEND_API_KEY` and `RESEND_FROM_EMAIL`.
+7. Configure the webhook endpoint if delivery event tracking is required.
+
+Webhook endpoint:
+
+```text
+/api/webhooks/resend
+```
+
+### 6. Run the Development Server
+
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open:
 
----
-
-## 🧪 Testing User Flows
-
-1. **Sign Up & Account Setup**:
-   - Navigate to `/signup`.
-   - Enter your name, email, and password.
-   - Upon logging in, a default business ("My Business") is automatically provisioned for you.
-
-2. **Customize Your Business & Grab Review Link**:
-   - Go to **Collect** (`/collect`).
-   - Update your business name and description, then click **Save Changes**.
-   - Copy your public review URL or click **Download High-Res PNG** to save your QR code.
-
-3. **Submit a Customer Review**:
-   - Open your review link (e.g., `/r/my-business-xxxxxx`) in an incognito window or on your mobile device.
-   - Select a 1-5 star rating, enter feedback, and submit.
-   - Observe the instant confirmation screen.
-
-4. **Review Analytics & Management**:
-   - Return to your dashboard at `/dashboard` to see your new metrics, trends, and review items.
-   - Visit `/reviews` to test searching, star-filtering, sentiment-filtering, and CSV export.
-   - Visit `/reports` to test custom date ranges, daily/weekly/monthly aggregations, and sentiment evolution charts.
-
-5. **AI Review Intelligence**:
-   - Navigate to `/analysis`.
-   - Click **Run AI Analysis** to synthesize common customer themes, recurring complaints, strengths, and actionable recommendations.
-
----
-
-## 🚢 Production Build & Deployment
-
-To verify and produce a production build locally:
-
-```bash
-npm run build
-npm run start
+```text
+http://localhost:3000
 ```
 
-### Deploying to Vercel
-1. Push `feedback360-new` to GitHub, GitLab, or Bitbucket.
-2. Import the project into [Vercel](https://vercel.com/).
-3. Add the environment variables from `.env.local` into the Vercel Project Settings.
-4. Deploy!
+---
+
+## Production Deployment
+
+Feedback360 can be deployed using Vercel.
+
+### Deployment Steps
+
+1. Push the project to GitHub.
+2. Import the repository into Vercel.
+3. Configure the required environment variables.
+4. Confirm that the Supabase migrations have been applied.
+5. Configure the verified Resend sender domain.
+6. Configure the Resend webhook.
+7. Configure `CRON_SECRET`.
+8. Deploy the application.
+
+The project includes a `vercel.json` configuration for scheduled report execution.
+
+The scheduled endpoint is:
+
+```text
+/api/cron/reports
+```
+
+It requires secure cron authentication.
+
+---
+
+## Security
+
+Feedback360 uses several security mechanisms:
+
+- Supabase authentication.
+- Row Level Security (RLS).
+- Business-specific data access.
+- Server-side API validation.
+- Protected dashboard routes.
+- Server-side API keys.
+- Secure email delivery configuration.
+- Protected scheduled tasks.
+- Customer email privacy.
+- Business ownership verification.
+
+Never expose service role keys or third-party API secrets in client-side code.
+
+---
+
+## Future Development
+
+Potential future improvements include:
+
+- Advanced customer retention analytics.
+- Review trend forecasting.
+- Automated complaint prioritisation.
+- Multi-language customer review forms.
+- More industry-specific templates.
+- Advanced business comparison reports.
+- Additional communication integrations.
+- Customer feedback trend predictions.
+
+---
+
+## Project Information
+
+**Project Name:** Feedback360
+
+**Category:** AI-Powered SaaS / Customer Review Management
+
+**Repository:** https://github.com/MaheenZaheer/360
+
+**Deployment:** Vercel
+
+**Database:** Supabase PostgreSQL
+
+**Email Provider:** Resend
+
+**Purpose:** Help businesses understand customer feedback, identify service issues, improve customer satisfaction, and make better business decisions through AI-powered review analysis.
+
+---
+
+## License
+
+Add an appropriate license before distributing or allowing external reuse of this project.
