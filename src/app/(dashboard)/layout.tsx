@@ -33,7 +33,10 @@ export default async function DashboardLayout({
 
   // Create a default business if none exists
   if (!business) {
-    const defaultName = 'My Business';
+    const defaultName =
+      typeof user.user_metadata?.business_name === 'string' && user.user_metadata.business_name.trim()
+        ? user.user_metadata.business_name.trim().slice(0, 120)
+        : 'My Business';
     const slug = generateSlug(defaultName);
     const { data: newBusiness, error } = await supabase
       .from('businesses')
@@ -41,6 +44,10 @@ export default async function DashboardLayout({
         owner_id: user.id,
         name: defaultName,
         slug,
+        contact_email:
+          typeof user.user_metadata?.business_email === 'string'
+            ? user.user_metadata.business_email.trim().toLowerCase()
+            : user.email || null,
       })
       .select()
       .maybeSingle();
