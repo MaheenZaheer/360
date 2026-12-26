@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { analyzeReviews, isAIConfigured } from '@/lib/ai/provider';
+import { createBusinessNotification } from '@/lib/notifications';
 import type { Review } from '@/lib/types';
 
 export async function GET() {
@@ -31,7 +32,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { business_id } = body;
+    const { business_id, review_ids } = body;
 
     if (!business_id) {
       return NextResponse.json(
@@ -67,11 +68,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 4. Fetch recent reviews for analysis (up to 50 for depth & token efficiency)
-    const { data: reviews, error: revError } = await supabase
+    // 4. Fetch recent reviews for analysis (or specific imported review_ids, up to 50)
+    let revQuery = supabase
       .from('reviews')
       .select('*')
-      .eq('business_id', business_id)
+      .eq('business_id', business_id);
+
+    if (Array.isArray(review_ids) && review_ids.length > 0) {
+      const cleanIds = review_ids
+        .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+        .slice(0, 50);
+      if (cleanIds.length > 0) {
+        revQuery = revQuery.in('id', cleanIds);
+      }
+    }
+
+    const { data: reviews, error: revError } = await revQuery
       .order('created_at', { ascending: false })
       .limit(50);
 
@@ -128,6 +140,25 @@ export async function POST(request: NextRequest) {
         data: analysisResponse.data,
         review_count: reviews.length,
         saved: false,
+      });
+    }
+
+    // Notify business owner if AI detected urgent or repeated complaints
+    const repeated = analysisResponse.data.repeated_problems || [];
+    const concerns = analysisResponse.data.key_concerns || [];
+    if (
+      repeated.length > 0 ||
+      analysisResponse.data.urgency_level === 'high' ||
+      analysisResponse.data.urgency_level === 'critical'
+    ) {
+      await createBusinessNotification({
+        supabase,
+        businessId: business_id,
+        type: 'ai_complaint',
+        title: `AI Detected Key Complaints (${analysisResponse.data.urgency_level || 'medium'})`,
+        message: repeated[0] || concerns[0] || 'AI analysis flagged recurring customer complaints.',
+        link: '/analysis',
+        sendPush: analysisResponse.data.urgency_level === 'critical' || analysisResponse.data.urgency_level === 'high',
       });
     }
 

@@ -35,10 +35,12 @@ import {
   ArrowRight,
   RefreshCw,
   Clock,
-  MailX,
+  CheckCircle2,
   AlertTriangle,
   Settings,
   BarChart2,
+  Upload,
+  PlayCircle,
 } from 'lucide-react';
 
 export default function DashboardPage() {
@@ -181,7 +183,13 @@ export default function DashboardPage() {
             Live feedback analytics, negative review alerts, and {NICHE_LABELS[niche].toLowerCase()} category scores.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/import">
+            <Button variant="outline" size="sm" className="gap-1.5">
+              <Upload className="h-4 w-4 text-gray-600" />
+              Import CSV
+            </Button>
+          </Link>
           <Link href="/settings">
             <Button variant="outline" size="sm" className="gap-1.5">
               <Settings className="h-4 w-4 text-gray-600" />
@@ -210,7 +218,7 @@ export default function DashboardPage() {
                 Complete your business profile &amp; niche setup
               </p>
               <p className="text-xs text-indigo-700">
-                Set your industry, contact email, reply-to address, and reporting preferences to personalize your templates and dashboard.
+                Set your industry, business contact details, and dashboard modules to personalize your templates and analytics.
               </p>
             </div>
             <ArrowRight className="h-4 w-4 text-indigo-600 shrink-0" />
@@ -223,14 +231,28 @@ export default function DashboardPage() {
           <EmptyState
             icon={MessageSquare}
             title="No reviews received yet"
-            description="Share your public review link or QR code to start collecting structured customer feedback."
+            description="Share your public review link or QR code, import existing reviews from CSV, or explore the isolated Demo Dashboard."
             action={
-              <Link href="/collect">
-                <Button className="mt-2 gap-2">
-                  Get Your Review Link
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </Link>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 mt-2">
+                <Link href="/collect">
+                  <Button className="gap-2">
+                    Get Your Review Link
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                </Link>
+                <Link href="/import">
+                  <Button variant="outline" className="gap-2">
+                    <Upload className="h-4 w-4" />
+                    Import CSV
+                  </Button>
+                </Link>
+                <Link href="/demo">
+                  <Button variant="secondary" className="gap-2 bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200">
+                    <PlayCircle className="h-4 w-4" />
+                    Explore Demo Dashboard
+                  </Button>
+                </Link>
+              </div>
             }
           />
         </Card>
@@ -294,17 +316,13 @@ export default function DashboardPage() {
                     className="hover:border-indigo-300 cursor-pointer h-full"
                   />
                 </Link>
-                <Link href="/email-settings" className="block">
+                <Link href="/reviews?status=replied" className="block">
                   <KPICard
-                    title="Email Failures"
-                    value={stats.emailFailed}
-                    subtitle={stats.emailFailed > 0 ? 'Click to retry failed emails' : 'All emails healthy'}
-                    icon={MailX}
-                    className={
-                      stats.emailFailed > 0
-                        ? 'border-red-200 bg-red-50/20 hover:border-red-400 cursor-pointer h-full'
-                        : 'hover:border-gray-300 cursor-pointer h-full'
-                    }
+                    title="Replies Saved"
+                    value={stats.replied}
+                    subtitle={stats.replied > 0 ? 'Internal responses recorded' : 'No replies saved yet'}
+                    icon={CheckCircle2}
+                    className="hover:border-emerald-300 cursor-pointer h-full"
                   />
                 </Link>
               </div>

@@ -10,23 +10,6 @@ export type BusinessNiche =
   | 'education'
   | 'other';
 
-export type EmailVerificationStatus =
-  | 'not_configured'
-  | 'pending_verification'
-  | 'verified'
-  | 'failed';
-
-export type EmailDeliveryStatus =
-  | 'not_sent'
-  | 'pending'
-  | 'sent'
-  | 'delivered'
-  | 'bounced'
-  | 'delayed'
-  | 'complained'
-  | 'failed'
-  | 'skipped';
-
 export interface Profile {
   id: string;
   email: string;
@@ -100,10 +83,8 @@ export interface Review {
   detected_issues?: string[] | null;
   ai_summary?: string | null;
   urgency?: 'low' | 'medium' | 'high' | 'critical' | null;
-  email_delivery_status?: EmailDeliveryStatus | null;
-  email_sent_at?: string | null;
-  email_error?: string | null;
-  last_email_log_id?: string | null;
+  import_batch_id?: string | null;
+  is_demo?: boolean | null;
   created_at: string;
 }
 
@@ -144,59 +125,37 @@ export interface AnalysisData {
   summary?: string;
 }
 
-export interface EmailSettings {
-  id?: string;
-  business_id: string;
-  contact_email: string | null;
-  reply_to_email: string | null;
-  desired_sender_email: string | null;
-  verified_sender_email: string | null;
-  sender_domain: string | null;
-  verification_status: EmailVerificationStatus;
-  notification_preferences: {
-    negative_review_alert: boolean;
-    new_review_alert: boolean;
-    failed_email_alert: boolean;
-    report_delivery_alert: boolean;
-  };
-  last_test_sent_at?: string | null;
-  last_test_status?: string | null;
-  last_error?: string | null;
-  created_at?: string;
-  updated_at?: string;
-}
+export type NotificationType =
+  | 'new_review'
+  | 'negative_review'
+  | 'ai_complaint'
+  | 'csv_import'
+  | 'system';
 
-export interface EmailLog {
+export interface AppNotification {
   id: string;
   business_id: string;
-  review_id: string | null;
-  campaign_id: string | null;
-  report_history_id: string | null;
-  email_type:
-    | 'owner_reply'
-    | 'custom_message'
-    | 'report_delivery'
-    | 'scheduled_report'
-    | 'test_email'
-    | 'failure_alert'
-    | 'negative_alert';
-  recipient_email: string;
-  recipient_name: string | null;
-  reply_to_email: string | null;
-  sender_email: string | null;
-  subject: string;
-  body_text: string | null;
-  body_html: string | null;
-  provider: string;
-  provider_message_id: string | null;
-  status: 'pending' | 'sent' | 'delivered' | 'bounced' | 'delayed' | 'complained' | 'failed';
-  error_message: string | null;
-  retry_count: number;
+  review_id?: string | null;
+  type: NotificationType;
+  title: string;
+  message: string;
+  link?: string | null;
+  is_read: boolean;
   metadata?: Record<string, unknown> | null;
-  sent_at: string | null;
-  delivered_at: string | null;
   created_at: string;
-  updated_at: string;
+}
+
+export interface CsvImportRecord {
+  id: string;
+  business_id: string;
+  filename: string;
+  total_rows: number;
+  imported_count: number;
+  skipped_count: number;
+  duplicate_count: number;
+  mapping_mode: 'ai' | 'manual' | 'deterministic';
+  column_mapping: Record<string, string>;
+  created_at: string;
 }
 
 export type QuestionType = 'rating' | 'text' | 'textarea' | 'select' | 'boolean';
@@ -244,38 +203,15 @@ export interface ReviewCollection {
   updated_at: string;
 }
 
-export interface ScheduledReport {
-  id: string;
-  business_id: string;
-  name: string;
-  frequency: 'daily' | 'weekly' | 'monthly';
-  period_days: number;
-  recipients: string[];
-  send_time: string;
-  timezone: string;
-  day_of_week: number | null;
-  day_of_month: number | null;
-  custom_message: string | null;
-  enabled: boolean;
-  last_run_at: string | null;
-  next_run_at: string | null;
-  last_status: 'success' | 'partial' | 'failed' | null;
-  last_error: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface ReportHistoryRecord {
   id: string;
   business_id: string;
-  schedule_id: string | null;
-  report_type: 'pdf_download' | 'csv_export' | 'email_delivery' | 'scheduled_email';
+  report_type: 'pdf_download' | 'csv_export';
   period_label: string;
   period_start: string | null;
   period_end: string | null;
   review_count: number;
-  recipients: string[] | null;
-  status: 'completed' | 'sent' | 'failed';
+  status: 'completed' | 'failed';
   error_message: string | null;
   created_at: string;
 }

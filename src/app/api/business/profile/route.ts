@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { isValidEmail } from '@/lib/email/resend';
+import { isValidEmail } from '@/lib/utils';
 
 export async function PUT(request: NextRequest) {
   try {
@@ -134,21 +134,6 @@ export async function PUT(request: NextRequest) {
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    // Also keep email_settings in sync best-effort
-    if (contact_email || reply_to_email) {
-      await supabase
-        .from('email_settings')
-        .upsert(
-          {
-            business_id,
-            contact_email: fullPatch.contact_email,
-            reply_to_email: fullPatch.reply_to_email,
-          },
-          { onConflict: 'business_id' }
-        )
-        .then(() => undefined, () => undefined);
     }
 
     return NextResponse.json({

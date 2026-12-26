@@ -4,7 +4,7 @@ import React from 'react';
 import type { Review } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { timeAgo } from '@/lib/utils';
-import { getEffectiveSentiment, isEmailFailed, needsAttention } from '@/lib/analytics';
+import { getEffectiveSentiment, needsAttention } from '@/lib/analytics';
 import { Star, User } from 'lucide-react';
 
 interface ReviewItemProps {
@@ -54,9 +54,9 @@ export function ReviewItem({ review, compact = false }: ReviewItemProps) {
           <Badge variant={badgeVariant} className="capitalize">
             {sentiment}
           </Badge>
-          {isEmailFailed(review) && (
-            <Badge variant="danger" className="text-[10px]">
-              Email Failed
+          {review.owner_reply && review.status !== 'resolved' && (
+            <Badge variant="info" className="text-[10px]">
+              Replied
             </Badge>
           )}
           {review.status === 'resolved' && (

@@ -8,22 +8,20 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NICHE_LABELS, normalizeNiche } from '@/lib/niche-templates';
 import type { BusinessNiche, DashboardModulesConfig } from '@/lib/types';
-import { Save, CheckCircle2, AlertTriangle, Info, Building, LayoutGrid, Mail } from 'lucide-react';
+import { Save, CheckCircle2, AlertTriangle, Building, LayoutGrid, Shield } from 'lucide-react';
 
 interface BusinessProfileFormProps {
   isOnboarding?: boolean;
 }
 
 export function BusinessProfileForm({ isOnboarding = false }: BusinessProfileFormProps) {
-  const { business, user } = useBusiness();
+  const { business, user, updateCurrentBusiness } = useBusiness();
   const router = useRouter();
 
   const [name, setName] = useState(business?.name || '');
   const [niche, setNiche] = useState<BusinessNiche>(normalizeNiche(business?.niche || business?.industry));
   const [description, setDescription] = useState(business?.description || '');
   const [contactEmail, setContactEmail] = useState(business?.contact_email || user?.email || '');
-  const [replyToEmail, setReplyToEmail] = useState(business?.reply_to_email || business?.contact_email || user?.email || '');
-  const [notificationEmail, setNotificationEmail] = useState(business?.notification_email || user?.email || '');
   const [phone, setPhone] = useState(business?.phone || '');
   const [website, setWebsite] = useState(business?.website || '');
   const [address, setAddress] = useState(business?.address || '');
@@ -31,12 +29,9 @@ export function BusinessProfileForm({ isOnboarding = false }: BusinessProfileFor
   const [timezone, setTimezone] = useState(business?.timezone || 'UTC');
   const [privacyNotice, setPrivacyNotice] = useState(
     business?.privacy_notice ||
-      'Your email address is kept strictly private and used only to respond to your feedback and resolve issues.'
+      'Your optional contact information is kept strictly private and used only for internal customer service follow-up.'
   );
   const [duplicateWindowHours, setDuplicateWindowHours] = useState<number>(business?.duplicate_window_hours || 0);
-  const [reportFrequency, setReportFrequency] = useState<'daily' | 'weekly' | 'monthly'>(
-    business?.reporting_preferences?.frequency || 'weekly'
-  );
   const [modules, setModules] = useState<DashboardModulesConfig>(
     business?.dashboard_modules || {
       kpis: true,
@@ -69,8 +64,6 @@ export function BusinessProfileForm({ isOnboarding = false }: BusinessProfileFor
           industry: NICHE_LABELS[niche],
           description,
           contact_email: contactEmail,
-          reply_to_email: replyToEmail,
-          notification_email: notificationEmail,
           phone,
           website,
           address,
@@ -78,11 +71,6 @@ export function BusinessProfileForm({ isOnboarding = false }: BusinessProfileFor
           timezone,
           privacy_notice: privacyNotice,
           duplicate_window_hours: duplicateWindowHours,
-          reporting_preferences: {
-            frequency: reportFrequency,
-            include_pdf: true,
-            include_negative_alerts: true,
-          },
           dashboard_modules: modules,
           onboarding_completed: true,
         }),
@@ -90,6 +78,10 @@ export function BusinessProfileForm({ isOnboarding = false }: BusinessProfileFor
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error || 'Failed to save business profile.');
+      }
+
+      if (json.business) {
+        updateCurrentBusiness(json.business);
       }
 
       setNotice({
@@ -191,50 +183,26 @@ export function BusinessProfileForm({ isOnboarding = false }: BusinessProfileFor
         </CardContent>
       </Card>
 
-      {/* Communication & Email Setup */}
+      {/* Business Contact, Time Zone & Privacy */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Mail className="h-5 w-5 text-indigo-600" />
-            Communication, Time Zone &amp; Privacy
+            <Shield className="h-5 w-5 text-indigo-600" />
+            Business Contact, Time Zone &amp; Privacy
           </CardTitle>
           <CardDescription>
-            Choose where replies and notifications go. Note: entering an email here does not automatically verify it as a Resend sender domain.
+            Store your business contact email, time zone, duplicate review protection window, and customer privacy notice.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="rounded-lg bg-indigo-50/70 border border-indigo-100 p-3 text-xs text-indigo-900 flex items-start gap-2">
-            <Info className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
-            <span>
-              Sending directly from your own domain requires DNS verification in Resend under <strong>Email Settings</strong>. Until verified, emails use the verified platform sender with your <strong>Reply-To Email</strong>.
-            </span>
-          </div>
-
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Input
-              label="Business Contact Email"
+              label="Business Contact Email (Optional)"
               type="email"
               value={contactEmail}
               onChange={(e) => setContactEmail(e.target.value)}
               placeholder="contact@business.com"
             />
-            <Input
-              label="Preferred Reply-To Email"
-              type="email"
-              value={replyToEmail}
-              onChange={(e) => setReplyToEmail(e.target.value)}
-              placeholder="owner@business.com"
-            />
-            <Input
-              label="Notification Email"
-              type="email"
-              value={notificationEmail}
-              onChange={(e) => setNotificationEmail(e.target.value)}
-              placeholder="alerts@business.com"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Time Zone</label>
               <select
@@ -248,18 +216,6 @@ export function BusinessProfileForm({ isOnboarding = false }: BusinessProfileFor
                 <option value="Europe/London">Europe/London (GMT/BST)</option>
                 <option value="America/New_York">America/New_York (EST/EDT)</option>
                 <option value="America/Los_Angeles">America/Los_Angeles (PST/PDT)</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Report Frequency</label>
-              <select
-                value={reportFrequency}
-                onChange={(e) => setReportFrequency(e.target.value as 'daily' | 'weekly' | 'monthly')}
-                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white"
-              >
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
               </select>
             </div>
             <Input

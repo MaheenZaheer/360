@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { classifySentiment } from '@/lib/ai/provider';
 import { extractReviewIssues } from '@/lib/analytics';
+import { sendWebPushToBusiness } from '@/lib/push';
 import type { Review } from '@/lib/types';
 
 export async function POST(request: NextRequest) {
@@ -41,11 +42,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate required customer email (never exposed publicly)
+    // Optional customer email (validated if provided, never exposed publicly)
     const cleanEmail =
-      typeof customer_email === 'string' ? customer_email.trim().toLowerCase() : '';
+      typeof customer_email === 'string' && customer_email.trim()
+        ? customer_email.trim().toLowerCase()
+        : null;
 
-    if (cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (cleanEmail && (cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail))) {
       return NextResponse.json(
         { error: 'Please provide a valid email address.' },
         { status: 400 }
@@ -99,7 +102,7 @@ export async function POST(request: NextRequest) {
 
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // Verify business exists
+    // Verify business exists and is not a demo placeholder
     const { data: business, error: bizError } = await supabase
       .from('businesses')
       .select('id, duplicate_window_hours')
@@ -110,7 +113,6 @@ export async function POST(request: NextRequest) {
     let duplicateWindowHours = 0;
 
     if (bizError) {
-      // Fallback if duplicate_window_hours column is not migrated yet
       const fallback = await supabase
         .from('businesses')
         .select('id')
@@ -126,8 +128,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Optional configurable duplicate review protection (scoped to business + time window).
-    // Never globally blocks repeat customers permanently!
-    if (duplicateWindowHours > 0) {
+    if (duplicateWindowHours > 0 && cleanEmail) {
       const since = new Date(Date.now() - duplicateWindowHours * 3600 * 1000).toISOString();
       const { data: recentDup } = await supabase
         .from('reviews')
@@ -246,6 +247,19 @@ export async function POST(request: NextRequest) {
           .update({ submission_count: (col.submission_count || 0) + 1 })
           .eq('id', collection_id);
       }
+    }
+
+    // Dispatch optional Web Push alert for low-rated reviews (in-app notification is created by DB trigger)
+    const isLowRated = numRating <= 2 || computedSentiment === 'negative';
+    if (isLowRated) {
+      await sendWebPushToBusiness({
+        supabase,
+        businessId: business_id,
+        title: `Negative Review Alert (${numRating}★)`,
+        body: `${cleanName || 'A customer'} left feedback: "${comment.trim().slice(0, 120)}"`,
+        url: `/reviews?open=${encodeURIComponent(reviewId)}`,
+        tag: 'fb360-negative_review',
+      }).catch(() => undefined);
     }
 
     return NextResponse.json(

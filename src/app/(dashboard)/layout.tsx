@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { DashboardShell } from '@/components/layout/dashboard-shell';
 import { generateSlug } from '@/lib/utils';
@@ -13,7 +14,6 @@ export default async function DashboardLayout({
 }) {
   const supabase = await createClient();
 
-  // Check authentication
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -22,17 +22,15 @@ export default async function DashboardLayout({
     redirect('/login');
   }
 
-  // Fetch user's first business
-  let { data: business } = await supabase
+  const { data: userBusinesses } = await supabase
     .from('businesses')
     .select('*')
     .eq('owner_id', user.id)
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
+    .order('created_at', { ascending: true });
 
-  // Create a default business if none exists
-  if (!business) {
+  let businesses: Business[] = (userBusinesses as Business[]) || [];
+
+  if (businesses.length === 0) {
     const defaultName =
       typeof user.user_metadata?.business_name === 'string' && user.user_metadata.business_name.trim()
         ? user.user_metadata.business_name.trim().slice(0, 120)
@@ -54,26 +52,34 @@ export default async function DashboardLayout({
 
     if (error || !newBusiness) {
       console.warn('Could not persist default business to DB, using local fallback:', error);
-      business = {
-        id: 'default',
-        owner_id: user.id,
-        name: defaultName,
-        slug,
-        description: 'Customer feedback portal',
-        website: null,
-        industry: null,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
+      businesses = [
+        {
+          id: 'default',
+          owner_id: user.id,
+          name: defaultName,
+          slug,
+          description: 'Customer feedback portal',
+          website: null,
+          industry: null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      ];
     } else {
-      business = newBusiness;
+      businesses = [newBusiness as Business];
     }
   }
+
+  const cookieStore = await cookies();
+  const activeId = cookieStore.get('feedback360_active_business')?.value;
+  const activeBusiness =
+    (activeId && businesses.find((b) => b.id === activeId)) || businesses[0];
 
   return (
     <DashboardShell
       user={{ id: user.id, email: user.email || 'user@example.com' }}
-      business={business as Business}
+      business={activeBusiness}
+      businesses={businesses}
     >
       {children}
     </DashboardShell>

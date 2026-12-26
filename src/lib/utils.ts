@@ -5,6 +5,12 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export function isValidEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const clean = email.trim();
+  return clean.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean);
+}
+
 export function generateSlug(name: string): string {
   return name
     .toLowerCase()

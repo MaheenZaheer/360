@@ -198,7 +198,7 @@ export default function TemplatesPage() {
             Review Templates &amp; Builder
           </h2>
           <p className="text-sm text-gray-500 mt-1">
-            Industry-specific question structures and rating categories — not just color themes. Every template requires a private customer email.
+            Industry-specific question structures and rating categories tailored to your business niche.
           </p>
         </div>
         <Button onClick={startBlank} className="gap-2 shrink-0">

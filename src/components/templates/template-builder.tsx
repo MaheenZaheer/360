@@ -111,7 +111,7 @@ export function TemplateBuilder({ initial, saving, onSave, onCancel }: TemplateB
         <div>
           <CardTitle>{draft.id ? 'Edit Review Template' : 'Build / Customize Review Template'}</CardTitle>
           <CardDescription>
-            Customize rating categories, structured questions, order, required fields, and privacy notice. Customer email is always required.
+            Customize rating categories, structured questions, order, required fields, and privacy notice.
           </CardDescription>
         </div>
         <div className="flex items-center gap-2">

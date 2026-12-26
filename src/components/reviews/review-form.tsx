@@ -102,8 +102,9 @@ export function ReviewForm({
       return;
     }
 
-    if (!customerEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())) {
-      setError('Please enter a valid email address so the business can respond to you.');
+    const trimmedEmail = customerEmail.trim();
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Please enter a valid email address or leave it blank.');
       return;
     }
 
@@ -162,9 +163,8 @@ export function ReviewForm({
           Thank you for your feedback!
         </h3>
         <p className={cn('max-w-md mx-auto text-sm leading-relaxed', styles.successDesc)}>
-          Your review has been successfully submitted to{' '}
-          <span className="font-semibold">{businessName}</span>. We will email you at{' '}
-          <span className="font-medium">{customerEmail}</span> when the business responds.
+          Your review has been recorded for{' '}
+          <span className="font-semibold">{businessName}</span>. Thank you for helping us improve our customer experience!
         </p>
       </div>
     );
@@ -405,12 +405,11 @@ export function ReviewForm({
         </div>
         <div>
           <label htmlFor="customerEmail" className={cn('block text-sm font-medium mb-1.5', styles.inputLabel)}>
-            Your Email *
+            Your Email (Optional)
           </label>
           <input
             id="customerEmail"
             type="email"
-            required
             maxLength={254}
             value={customerEmail}
             onChange={(e) => setCustomerEmail(e.target.value)}

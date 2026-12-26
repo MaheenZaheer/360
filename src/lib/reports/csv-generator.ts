@@ -30,7 +30,6 @@ export function buildReviewsCsvString(
     'AI Summary',
     'Owner Response',
     'Resolution Status',
-    'Email Delivery Status',
   ];
 
   const rows = reviews.map((r) => {
@@ -56,7 +55,6 @@ export function buildReviewsCsvString(
       r.ai_summary || '',
       r.owner_reply || '',
       r.status || 'new',
-      r.email_delivery_status || 'not_sent',
     ].map(escapeCsvCell);
   });
 

@@ -39,10 +39,11 @@ export async function updateSession(request: NextRequest) {
       '/login',
       '/signup',
       '/reset-password',
+      '/demo',
+      '/offline',
       '/r/',
       '/api/reviews',
-      '/api/webhooks/resend',
-      '/api/cron/reports',
+      '/api/demo',
       '/api/admin/',
       '/auth/callback',
     ];

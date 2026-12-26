@@ -102,7 +102,7 @@ export function buildEvaluationPdfDoc(input: PdfReportInput): jsPDF {
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(71, 85, 105);
   doc.text(
-    `Neutral: ${stats.neutral} (${stats.neutralPercent}%)   •   Unresolved: ${stats.unresolved}   •   Replies Pending: ${stats.replyPending}   •   Email Delivery Failures: ${stats.emailFailed}`,
+    `Neutral: ${stats.neutral} (${stats.neutralPercent}%)   •   Unresolved: ${stats.unresolved}   •   Replies Pending: ${stats.replyPending}   •   Replies Saved: ${stats.replied}`,
     margin,
     y
   );

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import Link from 'next/link';
 import { useBusiness } from '@/lib/hooks/use-business';
 import { createClient } from '@/lib/supabase/client';
 import type { AnalysisData, Review } from '@/lib/types';
@@ -38,7 +37,6 @@ import {
   Star,
   RefreshCw,
   FileText,
-  Mail,
   AlertCircle,
 } from 'lucide-react';
 
@@ -255,12 +253,6 @@ export default function ReportsPage() {
             <FileDown className="h-4 w-4" />
             Download PDF Report
           </Button>
-          <Link href="/campaigns">
-            <Button variant="secondary" size="sm" className="gap-1.5">
-              <Mail className="h-4 w-4" />
-              Email / Schedule
-            </Button>
-          </Link>
         </div>
       </div>
 

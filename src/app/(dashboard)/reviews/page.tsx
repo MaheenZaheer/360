@@ -15,7 +15,6 @@ import {
   getEffectiveSentiment,
   extractReviewIssues,
   needsAttention,
-  isEmailFailed,
 } from '@/lib/analytics';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import {
@@ -28,7 +27,6 @@ import {
   Sparkles,
   CheckCircle2,
   Mail,
-  RotateCcw,
   AlertCircle,
   X,
 } from 'lucide-react';
@@ -53,7 +51,6 @@ function ReviewsContent() {
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(searchParams.get('open'));
   const [replyDraft, setReplyDraft] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [retryingId, setRetryingId] = useState<string | null>(null);
   const [aiBusyId, setAiBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'warning' | 'error'; text: string } | null>(null);
 
@@ -106,7 +103,6 @@ function ReviewsContent() {
         else if (statusFilter === 'resolved' && reviewStatus !== 'resolved') return false;
         else if (statusFilter === 'replied' && !review.owner_reply) return false;
         else if (statusFilter === 'not_replied' && Boolean(review.owner_reply)) return false;
-        else if (statusFilter === 'email_failed' && !isEmailFailed(review)) return false;
 
         if (searchTerm.trim()) {
           const term = searchTerm.toLowerCase();
@@ -164,15 +160,13 @@ function ReviewsContent() {
                 owner_reply: text,
                 replied_at: result.repliedAt,
                 status: result.status,
-                email_delivery_status: result.emailStatus || (result.emailSent ? 'sent' : 'failed'),
-                email_error: result.emailError || null,
               }
             : r
         )
       );
       setToast({
-        type: result.emailSent ? 'success' : 'warning',
-        text: result.message || 'Reply saved.',
+        type: 'success',
+        text: result.message || 'Internal reply saved.',
       });
     } catch (err) {
       setToast({
@@ -181,44 +175,6 @@ function ReviewsContent() {
       });
     } finally {
       setBusyId(null);
-    }
-  };
-
-  const handleRetryEmail = async (review: Review) => {
-    setRetryingId(review.id);
-    setToast(null);
-    try {
-      const res = await fetch('/api/email/retry', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          review_id: review.id,
-          log_id: review.last_email_log_id || undefined,
-        }),
-      });
-      const json = await res.json();
-      setReviews((prev) =>
-        prev.map((r) =>
-          r.id === review.id
-            ? {
-                ...r,
-                email_delivery_status: json.status || (json.success ? 'sent' : 'failed'),
-                email_error: json.success ? null : json.message,
-              }
-            : r
-        )
-      );
-      setToast({
-        type: json.success ? 'success' : 'error',
-        text: json.message || (json.success ? 'Email resent.' : 'Retry failed.'),
-      });
-    } catch (err) {
-      setToast({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Could not retry email.',
-      });
-    } finally {
-      setRetryingId(null);
     }
   };
 
@@ -256,15 +212,6 @@ function ReviewsContent() {
     }
   };
 
-  const renderEmailStatusBadge = (review: Review) => {
-    const st = review.email_delivery_status;
-    if (!st || st === 'not_sent') return null;
-    if (st === 'delivered') return <Badge variant="success" className="text-[10px]">Email Delivered</Badge>;
-    if (st === 'sent') return <Badge variant="info" className="text-[10px]">Email Sent</Badge>;
-    if (st === 'skipped') return <Badge variant="default" className="text-[10px]">No Customer Email</Badge>;
-    return <Badge variant="danger" className="text-[10px]">Email Failed</Badge>;
-  };
-
   if (loading) {
     return (
       <div className="space-y-6">
@@ -280,7 +227,7 @@ function ReviewsContent() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-gray-900">Reviews Management</h2>
           <p className="text-sm text-gray-500 mt-1">
-            Inspect reviews, reply via Resend email, track resolution status, and retry failed deliveries.
+            Inspect customer reviews, record internal owner responses, draft replies with AI, and track resolution status.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -339,7 +286,6 @@ function ReviewsContent() {
           { key: 'resolved', label: 'Resolved' },
           { key: 'replied', label: 'Replied' },
           { key: 'not_replied', label: 'Not Replied' },
-          { key: 'email_failed', label: 'Email Failed' },
         ].map((f) => (
           <button
             key={f.key}
@@ -499,7 +445,6 @@ function ReviewsContent() {
                         >
                           {review.status || 'new'}
                         </Badge>
-                        {renderEmailStatusBadge(review)}
                       </div>
                     </div>
 
@@ -589,7 +534,6 @@ function ReviewsContent() {
               <Badge variant={selectedReview.status === 'resolved' ? 'success' : 'default'} className="capitalize">
                 {selectedReview.status || 'new'}
               </Badge>
-              {renderEmailStatusBadge(selectedReview)}
             </div>
 
             {/* Full Review Text */}
@@ -644,29 +588,10 @@ function ReviewsContent() {
               </div>
             )}
 
-            {/* Email Delivery Error + Retry */}
-            {isEmailFailed(selectedReview) && (
-              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 space-y-2">
-                <p className="text-xs font-semibold text-red-800">
-                  Email Delivery Failed: {selectedReview.email_error || 'Could not deliver reply email.'}
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  loading={retryingId === selectedReview.id}
-                  onClick={() => handleRetryEmail(selectedReview)}
-                  className="gap-1.5 text-xs bg-white"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Retry Email Delivery
-                </Button>
-              </div>
-            )}
-
             {/* Owner Reply Editor */}
             <div className="space-y-3 pt-4 border-t border-gray-200">
               <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold text-gray-900">Your Response</p>
+                <p className="text-sm font-semibold text-gray-900">Internal Owner Response</p>
                 <Button
                   variant="outline"
                   size="sm"
@@ -679,13 +604,18 @@ function ReviewsContent() {
                 </Button>
               </div>
               <p className="text-[11px] text-gray-500">
-                Your actual written response above is sent directly to the customer&apos;s email via Resend.
+                Responses are saved internally in your Feedback360 dashboard for team tracking and reporting.
+                {selectedReview.replied_at && (
+                  <span className="ml-1 text-indigo-600 font-medium">
+                    Last saved {formatDateTime(selectedReview.replied_at)}.
+                  </span>
+                )}
               </p>
               <textarea
                 rows={4}
                 value={replyDraft}
                 onChange={(e) => setReplyDraft(e.target.value)}
-                placeholder="Write a warm, specific reply to this customer..."
+                placeholder="Write a warm, specific internal response or resolution note..."
                 className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
               <div className="flex flex-wrap gap-2">
@@ -694,7 +624,7 @@ function ReviewsContent() {
                   loading={busyId === selectedReview.id}
                   onClick={() => handleSaveReply(selectedReview, false)}
                 >
-                  Save &amp; Send Email
+                  Save Reply
                 </Button>
                 <Button
                   size="sm"
@@ -702,7 +632,7 @@ function ReviewsContent() {
                   disabled={busyId === selectedReview.id}
                   onClick={() => handleSaveReply(selectedReview, true)}
                 >
-                  Save, Email &amp; Resolve
+                  Save &amp; Resolve
                 </Button>
                 {selectedReview.status !== 'resolved' ? (
                   <Button

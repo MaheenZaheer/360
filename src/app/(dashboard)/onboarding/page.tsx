@@ -9,7 +9,7 @@ export default function OnboardingPage() {
           Welcome to Feedback360 — Set Up Your Business
         </h2>
         <p className="text-sm text-gray-500 mt-1">
-          Tell us about your business niche, communication emails, and preferences so we can personalize your review templates and dashboard.
+          Tell us about your business niche, contact details, and dashboard preferences so we can personalize your review templates and analytics.
         </p>
       </div>
       <BusinessProfileForm isOnboarding />

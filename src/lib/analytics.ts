@@ -29,10 +29,6 @@ export function isReplyPending(review: Pick<Review, 'owner_reply' | 'status'>): 
   return !review.owner_reply && (review.status ?? 'new') !== 'resolved';
 }
 
-export function isEmailFailed(review: Pick<Review, 'email_delivery_status'>): boolean {
-  return review.email_delivery_status === 'failed' || review.email_delivery_status === 'bounced';
-}
-
 export function needsAttention(review: Pick<Review, 'rating' | 'sentiment' | 'status'>): boolean {
   return isNegativeReview(review) && isUnresolvedReview(review);
 }
@@ -152,7 +148,6 @@ export function computeReviewSummaryStats(reviews: Review[]) {
   let unresolved = 0;
   let replyPending = 0;
   let replied = 0;
-  let emailFailed = 0;
 
   for (const r of reviews) {
     const s = getEffectiveSentiment(r);
@@ -163,7 +158,6 @@ export function computeReviewSummaryStats(reviews: Review[]) {
     if (isUnresolvedReview(r)) unresolved++;
     if (isReplyPending(r)) replyPending++;
     if (r.owner_reply) replied++;
-    if (isEmailFailed(r)) emailFailed++;
   }
 
   return {
@@ -178,6 +172,5 @@ export function computeReviewSummaryStats(reviews: Review[]) {
     unresolved,
     replyPending,
     replied,
-    emailFailed,
   };
 }
