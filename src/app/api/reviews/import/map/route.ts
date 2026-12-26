@@ -1,4 +1,11 @@
+import dns from 'node:dns';
 import { NextResponse, type NextRequest } from 'next/server';
+
+try {
+  dns.setDefaultResultOrder('ipv4first');
+} catch {
+  // Ignore in non-Node runtimes
+}
 import { createClient } from '@/lib/supabase/server';
 import { isAIConfigured } from '@/lib/ai/provider';
 import {
@@ -21,7 +28,7 @@ async function callAIForColumnMapping(
       ? 'gpt-4o-mini'
       : provider === 'anthropic'
       ? 'claude-3-haiku-20240307'
-      : 'gemini-1.5-flash');
+      : 'gemini-2.5-flash');
 
   if (!provider || !apiKey) return null;
 
@@ -83,18 +90,35 @@ Example: {"Customer Review": "review_text", "Stars": "overall_rating", "Unrelate
     const json = await res.json();
     raw = json.content?.[0]?.text || '';
   } else {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: `Return JSON only.\n\n${prompt}` }] }],
-          generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
-        }),
-      }
+    const tryGoogle = async (m: string) =>
+      fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(12000),
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `Return JSON only.\n\n${prompt}` }] }],
+            generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+          }),
+        }
+      );
+    const candidates = Array.from(
+      new Set([model, 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-flash-latest'])
     );
-    if (!res.ok) return null;
+    let res: Response | null = null;
+    for (const candidate of candidates) {
+      try {
+        const attempt = await tryGoogle(candidate);
+        if (attempt.ok) {
+          res = attempt;
+          break;
+        }
+      } catch {
+        // Try next fallback model
+      }
+    }
+    if (!res || !res.ok) return null;
     const json = await res.json();
     raw =
       json.candidates?.[0]?.content?.parts

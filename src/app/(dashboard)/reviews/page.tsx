@@ -40,7 +40,7 @@ function ReviewsContent() {
   const [refreshing, setRefreshing] = useState(false);
 
   // Filters
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '');
   const [sentimentFilter, setSentimentFilter] = useState<string>(searchParams.get('sentiment') || 'all');
   const [ratingFilter, setRatingFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get('status') || 'all');

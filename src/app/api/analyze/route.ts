@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { business_id, review_ids } = body;
+    const { business_id, review_ids, start_date, end_date, sentiment } = body;
 
     if (!business_id) {
       return NextResponse.json(
@@ -83,6 +83,16 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (typeof start_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(start_date)) {
+      revQuery = revQuery.gte('created_at', `${start_date}T00:00:00.000Z`);
+    }
+    if (typeof end_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(end_date)) {
+      revQuery = revQuery.lte('created_at', `${end_date}T23:59:59.999Z`);
+    }
+    if (sentiment === 'positive' || sentiment === 'neutral' || sentiment === 'negative') {
+      revQuery = revQuery.eq('sentiment', sentiment);
+    }
+
     const { data: reviews, error: revError } = await revQuery
       .order('created_at', { ascending: false })
       .limit(50);
@@ -116,9 +126,13 @@ export async function POST(request: NextRequest) {
           error: analysisResponse.error || 'AI analysis failed to process reviews.',
           configured: analysisResponse.configured,
         },
-        { status: 500 }
+        { status: 502 }
       );
     }
+
+    const dates = reviews.map((r) => new Date(r.created_at).getTime()).filter((t) => !Number.isNaN(t));
+    const periodStart = dates.length > 0 ? new Date(Math.min(...dates)).toISOString() : null;
+    const periodEnd = dates.length > 0 ? new Date(Math.max(...dates)).toISOString() : null;
 
     // 6. Save analysis to Supabase
     const { data: savedAnalysis, error: saveError } = await supabase
@@ -128,6 +142,8 @@ export async function POST(request: NextRequest) {
         analysis_type: 'full',
         result: analysisResponse.data,
         review_count: reviews.length,
+        period_start: periodStart,
+        period_end: periodEnd,
       })
       .select()
       .single();

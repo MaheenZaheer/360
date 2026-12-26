@@ -1,45 +1,23 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { useBusiness } from '@/lib/hooks/use-business';
+import { useNotifications } from '@/components/notifications/notification-provider';
 import type { AppNotification } from '@/lib/types';
 import { timeAgo } from '@/lib/utils';
 import { Bell, CheckCheck, AlertTriangle, MessageSquare, Sparkles, Upload } from 'lucide-react';
 
 export function NotificationBell() {
-  const { business } = useBusiness();
+  const {
+    notifications,
+    unreadCount,
+    migrationRequired,
+    refreshNotifications,
+    markAsRead,
+    markAllRead,
+  } = useNotifications();
   const [open, setOpen] = useState(false);
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [migrationRequired, setMigrationRequired] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
-
-  const loadNotifications = useCallback(async () => {
-    if (!business?.id || business.id === 'default') return;
-    try {
-      const res = await fetch(`/api/notifications?business_id=${encodeURIComponent(business.id)}`);
-      if (!res.ok) return;
-      const json = await res.json();
-      if (json.success) {
-        setNotifications(json.notifications || []);
-        setUnreadCount(json.unreadCount || 0);
-        setMigrationRequired(Boolean(json.migrationRequired));
-      }
-    } catch {
-      // ignore background poll errors
-    }
-  }, [business?.id]);
-
-  useEffect(() => {
-    loadNotifications();
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        loadNotifications();
-      }
-    }, 30000);
-    return () => clearInterval(timer);
-  }, [loadNotifications]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -50,30 +28,6 @@ export function NotificationBell() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  const markAsRead = async (id: string) => {
-    if (!business?.id) return;
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
-    );
-    setUnreadCount((c) => Math.max(0, c - 1));
-    await fetch('/api/notifications', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ business_id: business.id, id }),
-    }).catch(() => undefined);
-  };
-
-  const markAllRead = async () => {
-    if (!business?.id) return;
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-    setUnreadCount(0);
-    await fetch('/api/notifications', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ business_id: business.id, markAll: true }),
-    }).catch(() => undefined);
-  };
 
   const renderIcon = (type: AppNotification['type']) => {
     switch (type) {
@@ -94,7 +48,7 @@ export function NotificationBell() {
         type="button"
         onClick={() => {
           setOpen((prev) => !prev);
-          if (!open) loadNotifications();
+          if (!open) refreshNotifications();
         }}
         aria-label="Open notifications"
         className="relative p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer"

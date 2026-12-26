@@ -1,7 +1,15 @@
 // Server-side AI provider for review analysis
 // Supports OpenAI, Anthropic, and Google AI
 
+import dns from 'node:dns';
 import type { Review, AnalysisData } from '@/lib/types';
+
+// Prevent Windows/Node undici IPv6 DNS resolution stalls on external AI APIs
+try {
+  dns.setDefaultResultOrder('ipv4first');
+} catch {
+  // Ignore in non-Node runtimes
+}
 
 interface AIProviderConfig {
   provider: string;
@@ -29,7 +37,7 @@ function getDefaultModel(provider: string): string {
     case 'openai': return 'gpt-4o-mini';
     case 'anthropic': return 'claude-3-haiku-20240307';
     case 'google':
-    case 'gemini': return 'gemini-1.5-flash';
+    case 'gemini': return 'gemini-2.5-flash';
     default: return 'gpt-4o-mini';
   }
 }
@@ -56,6 +64,7 @@ async function callOpenAI(prompt: string, config: AIProviderConfig): Promise<str
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${config.apiKey}`,
     },
+    signal: AbortSignal.timeout(25000),
     body: JSON.stringify({
       model: config.model,
       messages: [
@@ -84,6 +93,7 @@ async function callAnthropic(prompt: string, config: AIProviderConfig): Promise<
       'x-api-key': config.apiKey,
       'anthropic-version': '2023-06-01',
     },
+    signal: AbortSignal.timeout(25000),
     body: JSON.stringify({
       model: config.model,
       max_tokens: 2048,
@@ -102,15 +112,16 @@ async function callAnthropic(prompt: string, config: AIProviderConfig): Promise<
   return data.content[0].text;
 }
 
-async function callGoogle(prompt: string, config: AIProviderConfig): Promise<string> {
+async function fetchGoogleModel(prompt: string, apiKey: string, model: string): Promise<string> {
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${config.model}:generateContent?key=${config.apiKey}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(25000),
       body: JSON.stringify({
         contents: [
-          { parts: [{ text: `You are a customer review analyst. Always respond with valid JSON only, no markdown formatting.\n\n${prompt}` }] },
+          { parts: [{ text: `You are a helpful business review analyst. Always respond with valid JSON only, no markdown formatting.\n\n${prompt}` }] },
         ],
         generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
       }),
@@ -119,13 +130,62 @@ async function callGoogle(prompt: string, config: AIProviderConfig): Promise<str
 
   if (!response.ok) {
     const error = await response.text();
-    throw new Error(`Google AI API error: ${response.status} - ${error}`);
+    throw new Error(`Google AI API error (${model}): ${response.status} - ${error}`);
   }
 
   const data = await response.json();
-  return data.candidates[0].content.parts
-    .map((p: { text?: string }) => p.text || '')
+  const text = data.candidates?.[0]?.content?.parts
+    ?.map((p: { text?: string }) => p.text || '')
     .join('');
+
+  if (!text) {
+    throw new Error(`Google AI (${model}) returned an empty response.`);
+  }
+  return text;
+}
+
+const GOOGLE_FALLBACK_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-flash-lite-latest',
+  'gemini-flash-latest',
+  'gemini-2.5-pro',
+];
+
+async function callGoogle(prompt: string, config: AIProviderConfig): Promise<string> {
+  const candidates = Array.from(
+    new Set([config.model, ...GOOGLE_FALLBACK_MODELS].filter(Boolean))
+  );
+
+  let lastError: unknown = null;
+  for (let i = 0; i < candidates.length; i++) {
+    const model = candidates[i];
+    try {
+      return await fetchGoogleModel(prompt, config.apiKey, model);
+    } catch (err) {
+      lastError = err;
+      const message = err instanceof Error ? err.message : String(err);
+      const isRetryable =
+        message.includes(': 404') ||
+        message.includes(': 429') ||
+        message.includes(': 500') ||
+        message.includes(': 503') ||
+        message.toLowerCase().includes('timeout') ||
+        message.toLowerCase().includes('aborted') ||
+        message.toLowerCase().includes('empty response');
+
+      if (!isRetryable || i === candidates.length - 1) {
+        throw err;
+      }
+
+      console.warn(`Google model "${model}" failed, trying next fallback:`, message);
+      // Small backoff on 429/503 before trying next model
+      if (message.includes(': 429') || message.includes(': 503')) {
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error('Google AI request failed.');
 }
 
 function buildAnalysisPrompt(reviews: Review[], nicheContext?: string): string {

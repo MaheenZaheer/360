@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Topbar } from '@/components/layout/topbar';
 import { BusinessProvider } from '@/lib/hooks/use-business';
+import { NotificationProvider } from '@/components/notifications/notification-provider';
 import type { Business } from '@/lib/types';
 
 interface DashboardShellProps {
@@ -46,21 +47,23 @@ function DashboardShell({ user, business, businesses = [business], children }: D
       initialBusiness={business}
       initialBusinesses={businesses}
     >
-      <div className="min-h-screen bg-slate-50">
-        <Sidebar
-          user={{ email: user.email }}
-          open={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-        />
-        <Topbar
-          onMenuToggle={() => setSidebarOpen((prev) => !prev)}
-          title={title}
-          userEmail={user.email}
-        />
-        <main className="lg:ml-64 pt-16 min-h-screen">
-          <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">{children}</div>
-        </main>
-      </div>
+      <NotificationProvider>
+        <div className="min-h-screen bg-slate-50">
+          <Sidebar
+            user={{ email: user.email }}
+            open={sidebarOpen}
+            onClose={() => setSidebarOpen(false)}
+          />
+          <Topbar
+            onMenuToggle={() => setSidebarOpen((prev) => !prev)}
+            title={title}
+            userEmail={user.email}
+          />
+          <main className="lg:ml-64 pt-16 min-h-screen">
+            <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">{children}</div>
+          </main>
+        </div>
+      </NotificationProvider>
     </BusinessProvider>
   );
 }
